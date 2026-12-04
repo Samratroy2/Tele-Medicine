@@ -1,0 +1,99 @@
+[
+  {
+    "userId": "pharmacist902316740",
+    "name": "PRIYA SEN",
+    "email": "priya.sen@example.com",
+    "role": "pharmacist",
+    "image": "Pharmacist.jpg",
+    "medicalHistory": [],
+    "medicines": [
+      "Ibuprofen",
+      "Antacid",
+      "Vitamin D"
+    ],
+    "availability": [
+      "Mon-Sat 10am-7pm"
+    ],
+    "location": "Delhi",
+    "pharmacyName": "HealthPlus",
+    "licenseNumber": "1789547",
+    "address": "123 MG Road, Delhi, India, pin - 110001"
+  },
+  {
+    "userId": "pharmacist902316741",
+    "name": "RAHUL KUMAR",
+    "email": "rahul.kumar@example.com",
+    "role": "pharmacist",
+    "image": "Pharmacist.jpg",
+    "medicalHistory": [],
+    "medicines": [
+      "Paracetamol",
+      "Amoxicillin",
+      "Cough Syrup"
+    ],
+    "availability": [
+      "Mon-Fri 8am-5pm"
+    ],
+    "location": "Mumbai",
+    "pharmacyName": "CareWell Pharmacy",
+    "licenseNumber": "1789548",
+    "address": "456 Marine Drive, Mumbai, Maharashtra, pin - 400001"
+  },
+  {
+    "userId": "pharmacist902316742",
+    "name": "ANITA SHARMA",
+    "email": "anita.sharma@example.com",
+    "role": "pharmacist",
+    "image": "Pharmacist.jpg",
+    "medicalHistory": [],
+    "medicines": [
+      "Vitamin B12",
+      "Insulin",
+      "Cough Syrup"
+    ],
+    "availability": [
+      "Tue-Sun 9am-6pm"
+    ],
+    "location": "Bangalore",
+    "pharmacyName": "MediTrust",
+    "licenseNumber": "1789549",
+    "address": "789 MG Road, Bangalore, Karnataka, pin - 560001"
+  },
+  {
+    "userId": "pharmacist902316743",
+    "name": "VIKRAM SINGH",
+    "email": "vikram.singh@example.com",
+    "role": "pharmacist",
+    "image": "Pharmacist.jpg",
+    "medicalHistory": [],
+    "medicines": [
+      "Paracetamol",
+      "Vitamin C",
+      "Multivitamins"
+    ],
+    "availability": [
+      "Mon-Fri 9am-5pm",
+      "Sat 10am-2pm"
+    ],
+    "location": "Chennai",
+    "pharmacyName": "LifeCare Pharmacy",
+    "licenseNumber": "1789550",
+    "address": "12 T Nagar, Chennai, Tamil Nadu, pin - 600017"
+  },
+  {
+    "userId": "pharmacist_1757756373959_7179",
+    "name": "SAYAN DUTTA",
+    "email": "samratroy721121@gmail.com",
+    "gender": "male",
+    "role": "pharmacist",
+    "location": "",
+    "contact": "",
+    "pharmacyName": "",
+    "licenseNumber": "",
+    "address": "",
+    "medicalHistory": [],
+    "medicines": [],
+    "availability": [],
+    "image": "Pharmacist.jpg"
+  }
+]

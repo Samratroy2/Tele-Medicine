@@ -1,0 +1,140 @@
+[
+  {
+    "userId": "doctor981130695",
+    "name": "Anita Sen",
+    "email": "anita.sen@example.com",
+    "role": "doctor",
+    "gender": "female",
+    "medicalHistory": [],
+    "medicines": [],
+    "availability": [
+      "Tuesday",
+      "Thursday"
+    ],
+    "patientsServed": 250,
+    "rating": 9.2,
+    "location": "Mumbai",
+    "contact": "9123456780",
+    "specialization": "Pediatrician",
+    "experience": 15,
+    "image": "/uploads/Doctor Female.png"
+  },
+  {
+    "userId": "doctor981130696",
+    "name": "Rakesh Kumar",
+    "email": "rakesh.kumar@example.com",
+    "role": "doctor",
+    "gender": "male",
+    "medicalHistory": [],
+    "medicines": [],
+    "availability": [
+      "Monday",
+      "Wednesday",
+      "Friday"
+    ],
+    "patientsServed": 320,
+    "rating": 8.8,
+    "location": "Delhi",
+    "contact": "9876543210",
+    "specialization": "Cardiologist",
+    "experience": 20,
+    "image": "/uploads/Doctor Male.png"
+  },
+  {
+    "userId": "doctor981130697",
+    "name": "Meera Joshi",
+    "email": "meera.joshi@example.com",
+    "role": "doctor",
+    "gender": "female",
+    "medicalHistory": [],
+    "medicines": [],
+    "availability": [
+      "Monday",
+      "Tuesday",
+      "Thursday"
+    ],
+    "patientsServed": 180,
+    "rating": 9.5,
+    "location": "Bangalore",
+    "contact": "9988776655",
+    "specialization": "Dermatologist",
+    "experience": 12,
+    "image": "/uploads/Doctor Female.png"
+  },
+  {
+    "userId": "doctor981130698",
+    "name": "Vikram Singh",
+    "email": "vikram.singh@example.com",
+    "role": "doctor",
+    "gender": "male",
+    "medicalHistory": [],
+    "medicines": [],
+    "availability": [
+      "Wednesday",
+      "Friday",
+      "Saturday"
+    ],
+    "patientsServed": 220,
+    "rating": 9,
+    "location": "Chennai",
+    "contact": "9012345678",
+    "specialization": "Orthopedic",
+    "experience": 18,
+    "image": "/uploads/Doctor Male.png"
+  },
+  {
+    "userId": "doctor981130699",
+    "name": "Sonal Kapoor",
+    "email": "sonal.kapoor@example.com",
+    "role": "doctor",
+    "gender": "female",
+    "medicalHistory": [],
+    "medicines": [],
+    "availability": [
+      "Tuesday",
+      "Thursday",
+      "Saturday"
+    ],
+    "patientsServed": 150,
+    "rating": 8.5,
+    "location": "Hyderabad",
+    "contact": "9876123450",
+    "specialization": "Neurologist",
+    "experience": 10,
+    "image": "/uploads/Doctor Female.png"
+  },
+  {
+    "userId": "doctor_1757782932241_5362",
+    "name": "MUNNA ROY",
+    "email": "trysamrat1@gmail.com",
+    "gender": "female",
+    "role": "doctor",
+    "location": "",
+    "contact": "",
+    "specialization": "",
+    "experience": 0,
+    "patientsServed": 0,
+    "rating": 0,
+    "medicalHistory": [],
+    "medicines": [],
+    "availability": [],
+    "image": "/uploads/Doctor Female.png"
+  },
+  {
+    "userId": "doctor_1757783933840_4113",
+    "name": "SAYAN DUTTA",
+    "email": "samratroy721121@gmail.com",
+    "gender": "male",
+    "role": "doctor",
+    "location": "",
+    "contact": "",
+    "specialization": "",
+    "experience": 0,
+    "patientsServed": 0,
+    "rating": 0,
+    "medicalHistory": [],
+    "medicines": [],
+    "availability": [],
+    "image": "/uploads/Doctor Male.png"
+  }
+]

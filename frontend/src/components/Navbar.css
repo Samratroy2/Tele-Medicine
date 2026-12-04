@@ -1,0 +1,115 @@
+/* Navbar.css */
+
+.navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 24px;
+  background-color: #0077cc;
+  color: #fff;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+
+.navbar-brand {
+  font-size: 1.6rem;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.navbar-links {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* Common style for all links */
+.navbar-links a,
+.navbar-links button {
+  text-decoration: none;
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-weight: 500;
+  transition: background 0.2s, color 0.2s;
+  border: none;
+  cursor: pointer;
+  background: transparent;
+}
+
+/* Hover effect */
+.navbar-links a:hover,
+.navbar-links button:hover {
+  background-color: #005fa3;
+  color: #fff;
+}
+
+/* Logout button style */
+.logout-btn {
+  background-color: #e74c3c;
+}
+
+.logout-btn:hover {
+  background-color: #ff1900;
+  color: #fff;
+}
+
+/* Search medicine link styled like button */
+.navbar-links a[href="/search-medicine"] {
+  background-color: #0077cc;
+  color: #fff;
+}
+
+.navbar-links a[href="/search-medicine"]:hover {
+  background-color: #005fa3; /* change hover color as desired */
+  color: #fff;
+}
+
+
+/* Responsive: stack links on small screens */
+@media (max-width: 768px) {
+  .navbar {
+    flex-direction: column;
+    align-items:center;
+  }
+
+  .navbar-links {
+    width: 90%;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .navbar-links a,
+  .navbar-links button {
+    width: 100%;
+    text-align: center;
+  }
+}
+
+/* Mobile: smaller padding */
+@media (max-width: 480px) {
+  .navbar {
+    padding: 10px 16px;
+  }
+
+  .navbar-brand {
+    font-size: 1.4rem;
+  }
+
+  .navbar-links a,
+  .navbar-links button {
+    padding: 6px 12px;
+    font-size: 0.95rem;
+  }
+}
+
+/* Logout hover */
+.navbar-links .logout-btn:hover {
+  background-color: #ff1900 !important; /* brighter red */
+  color: #fff;
+}
