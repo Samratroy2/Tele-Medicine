@@ -7,20 +7,7 @@ const { randomBytes } = require("crypto");
 
 require("dotenv").config();
 
-// Temporary OTP store.
-// Preserved from the existing implementation.
 const otpStore = {};
-
-// Authentication cookie configuration.
-// SameSite=None and Secure are required for cross-site
-// frontend (Firebase Hosting) and backend (Render) requests.
-const cookieOptions = {
-  httpOnly: true,
-  secure: true,
-  sameSite: "none",
-  maxAge: 7 * 24 * 60 * 60 * 1000,
-  path: "/",
-};
 
 // Generate JWT token
 const generateToken = (user) => {
@@ -35,27 +22,11 @@ const generateToken = (user) => {
   );
 };
 
-// Set authentication cookie
-const setAuthCookie = (res, token) => {
-  res.cookie("token", token, cookieOptions);
-};
-
-// Clear authentication cookie
-const clearAuthCookie = (res) => {
-  res.clearCookie("token", {
-    httpOnly: true,
-    secure: true,
-    sameSite: "none",
-    path: "/",
-  });
-};
-
 // ================== SIGNUP ==================
 
 const signupUser = async (req, res) => {
   try {
     const { name, email, password, gender } = req.body;
-
     const requestedRole = req.body.role || "patient";
 
     if (
@@ -148,17 +119,16 @@ const signupUser = async (req, res) => {
     if (requestedRole === "patient") {
       const token = generateToken(user);
 
-      setAuthCookie(res, token);
-
       return res.status(201).json({
         success: true,
         status: "approved",
         message: "Patient account created successfully.",
+        token,
         user: userResponse,
       });
     }
 
-    // Doctors and pharmacists must wait for admin approval.
+    // Doctors and pharmacists need admin approval.
     return res.status(201).json({
       success: true,
       status: "pending",
@@ -224,7 +194,7 @@ const loginUser = async (req, res) => {
       });
     }
 
-    // Preserve existing doctor/pharmacist approval checks.
+    // Preserve doctor/pharmacist approval checks.
     if (
       ["doctor", "pharmacist"].includes(user.role) &&
       user.status &&
@@ -248,11 +218,10 @@ const loginUser = async (req, res) => {
 
     const token = generateToken(user);
 
-    setAuthCookie(res, token);
-
     return res.status(200).json({
       success: true,
       message: "Login successful.",
+      token,
       user: {
         id: user._id,
         name: user.name,
@@ -278,8 +247,6 @@ const loginUser = async (req, res) => {
 // ================== LOGOUT ==================
 
 const logoutUser = (req, res) => {
-  clearAuthCookie(res);
-
   return res.status(200).json({
     success: true,
     message: "Logged out successfully.",
