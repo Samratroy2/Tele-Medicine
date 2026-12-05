@@ -5,8 +5,7 @@ const router = express.Router();
 const { auth, requireRole } = require("../middleware/auth");
 const pharmacistController = require("../controllers/pharmacistController");
 
-// Logged-in pharmacist's own profile
-// Keep this route before /:userId.
+// Pharmacist's own profile - pharmacist only
 router.get(
   "/me",
   auth,
@@ -21,27 +20,27 @@ router.put(
   pharmacistController.updateMyProfile
 );
 
-// Search medicines: admin, pharmacist, and patient
+// Medicine search - all permitted roles
 router.get(
   "/search/medicine",
   auth,
-  requireRole("admin", "pharmacist", "patient"),
+  requireRole("admin", "doctor", "patient", "pharmacist"),
   pharmacistController.searchMedicine
 );
 
-// Pharmacist directory: admin and pharmacist only
+// Pharmacist directory - all roles can view
 router.get(
   "/",
   auth,
-  requireRole("admin", "pharmacist"),
+  requireRole("admin", "doctor", "patient", "pharmacist"),
   pharmacistController.getAllPharmacists
 );
 
-// Individual pharmacist details
+// Individual pharmacist details - all roles can view
 router.get(
   "/:userId",
   auth,
-  requireRole("admin", "pharmacist"),
+  requireRole("admin", "doctor", "patient", "pharmacist"),
   pharmacistController.getPharmacistByUserId
 );
 
