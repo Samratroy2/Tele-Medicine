@@ -8,8 +8,19 @@ const { randomBytes } = require("crypto");
 require("dotenv").config();
 
 // Temporary OTP store.
-// This is suitable only for the local demonstration.
+// Preserved from the existing implementation.
 const otpStore = {};
+
+// Authentication cookie configuration.
+// SameSite=None and Secure are required for cross-site
+// frontend (Firebase Hosting) and backend (Render) requests.
+const cookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "none",
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+  path: "/",
+};
 
 // Generate JWT token
 const generateToken = (user) => {
@@ -24,21 +35,28 @@ const generateToken = (user) => {
   );
 };
 
+// Set authentication cookie
+const setAuthCookie = (res, token) => {
+  res.cookie("token", token, cookieOptions);
+};
 
-// ================== SIGNUP =================
+// Clear authentication cookie
+const clearAuthCookie = (res) => {
+  res.clearCookie("token", {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/",
+  });
+};
+
+// ================== SIGNUP ==================
 
 const signupUser = async (req, res) => {
   try {
     const { name, email, password, gender } = req.body;
 
-    // Only these roles are allowed through public signup.
     const requestedRole = req.body.role || "patient";
-
-    console.log("========== SIGNUP DEBUG ==========");
-    console.log("Request body:", req.body);
-    console.log("Received role:", req.body.role);
-    console.log("Final role:", requestedRole);
-    console.log("==================================");
 
     if (
       typeof name !== "string" ||
@@ -94,11 +112,9 @@ const signupUser = async (req, res) => {
       });
     }
 
-    // The server determines the account status.
     const accountStatus =
       requestedRole === "patient" ? "approved" : "pending";
 
-    // Generate a unique ID using the selected role.
     const userId = `${requestedRole}_${Date.now()}_${randomBytes(4).toString("hex")}`;
 
     const hashedPassword = await bcrypt.hash(password, 12);
@@ -132,12 +148,13 @@ const signupUser = async (req, res) => {
     if (requestedRole === "patient") {
       const token = generateToken(user);
 
+      setAuthCookie(res, token);
+
       return res.status(201).json({
         success: true,
         status: "approved",
         message: "Patient account created successfully.",
         user: userResponse,
-        token,
       });
     }
 
@@ -166,7 +183,6 @@ const signupUser = async (req, res) => {
     });
   }
 };
-
 
 // ================== LOGIN ==================
 
@@ -208,8 +224,7 @@ const loginUser = async (req, res) => {
       });
     }
 
-    // Check approval status after verifying the password.
-    // Missing status is allowed for older existing accounts.
+    // Preserve existing doctor/pharmacist approval checks.
     if (
       ["doctor", "pharmacist"].includes(user.role) &&
       user.status &&
@@ -233,6 +248,8 @@ const loginUser = async (req, res) => {
 
     const token = generateToken(user);
 
+    setAuthCookie(res, token);
+
     return res.status(200).json({
       success: true,
       message: "Login successful.",
@@ -246,7 +263,6 @@ const loginUser = async (req, res) => {
         image: user.image,
         status: user.status || "approved",
       },
-      token,
     });
 
   } catch (err) {
@@ -259,8 +275,19 @@ const loginUser = async (req, res) => {
   }
 };
 
+// ================== LOGOUT ==================
+
+const logoutUser = (req, res) => {
+  clearAuthCookie(res);
+
+  return res.status(200).json({
+    success: true,
+    message: "Logged out successfully.",
+  });
+};
 
 // ================== FORGOT PASSWORD ==================
+
 const forgotPassword = async (req, res) => {
   try {
     const { email } = req.body;
@@ -332,6 +359,7 @@ const forgotPassword = async (req, res) => {
 };
 
 // ================== RESET PASSWORD ==================
+
 const resetPassword = async (req, res) => {
   try {
     const { email, otp, newPassword } = req.body;
@@ -399,9 +427,11 @@ const resetPassword = async (req, res) => {
 };
 
 // ================== EXPORTS ==================
+
 module.exports = {
   signupUser,
   loginUser,
+  logoutUser,
   forgotPassword,
   resetPassword,
 };

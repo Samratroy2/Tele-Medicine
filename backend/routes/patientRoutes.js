@@ -1,30 +1,12 @@
 
 const express = require("express");
-const fs = require("fs");
-const path = require("path");
 
 const router = express.Router();
 
 const User = require("../models/User");
 const { auth, requireRole } = require("../middleware/auth");
 
-const dummyPatientFile = path.join(
-  __dirname,
-  "../data/dummyPatientData.json"
-);
-
-// Read existing JSON patient profiles
-const readPatients = () => {
-  if (!fs.existsSync(dummyPatientFile)) return [];
-
-  const data = JSON.parse(
-    fs.readFileSync(dummyPatientFile, "utf8")
-  );
-
-  return Array.isArray(data) ? data : [];
-};
-
-// Basic information for the directory
+// Basic information for the patient directory
 const safePatientSummary = (patient) => ({
   userId: patient.userId,
   name: patient.name || "N/A",
@@ -33,7 +15,7 @@ const safePatientSummary = (patient) => ({
   image: patient.image || "",
 });
 
-// Additional information for the protected details page
+// Additional information for the protected patient details page
 const safePatientDetails = (patient) => ({
   ...safePatientSummary(patient),
   email: patient.email || "",
@@ -52,8 +34,6 @@ router.get(
   requireRole("admin", "doctor"),
   async (req, res) => {
     try {
-      const jsonPatients = readPatients();
-
       const databasePatients = await User.find({
         role: "patient",
       })
@@ -62,29 +42,15 @@ router.get(
         )
         .lean();
 
-      // MongoDB accounts take priority over duplicate JSON profiles
-      const databaseUserIds = new Set(
-        databasePatients.map((patient) => patient.userId)
-      );
-
-      const safeDatabasePatients = databasePatients.map(
+      const safePatients = databasePatients.map(
         safePatientSummary
       );
 
-      const safeJsonPatients = jsonPatients
-        .filter(
-          (patient) => !databaseUserIds.has(patient.userId)
-        )
-        .map(safePatientSummary);
-
-      res.json([
-        ...safeDatabasePatients,
-        ...safeJsonPatients,
-      ]);
+      return res.json(safePatients);
     } catch (error) {
       console.error("Get patients error:", error.message);
 
-      res.status(500).json({
+      return res.status(500).json({
         message: "Unable to retrieve patients.",
       });
     }
@@ -108,27 +74,19 @@ router.get(
         )
         .lean();
 
-      if (databasePatient) {
-        return res.json(
-          safePatientDetails(databasePatient)
-        );
-      }
-
-      const jsonPatient = readPatients().find(
-        (patient) => patient.userId === req.params.id
-      );
-
-      if (!jsonPatient) {
+      if (!databasePatient) {
         return res.status(404).json({
           message: "Patient not found.",
         });
       }
 
-      res.json(safePatientDetails(jsonPatient));
+      return res.json(
+        safePatientDetails(databasePatient)
+      );
     } catch (error) {
       console.error("Get patient details error:", error.message);
 
-      res.status(500).json({
+      return res.status(500).json({
         message: "Unable to retrieve patient details.",
       });
     }

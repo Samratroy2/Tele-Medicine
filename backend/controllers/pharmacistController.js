@@ -1,22 +1,5 @@
 
-const fs = require("fs");
-const path = require("path");
 const User = require("../models/User");
-
-const dummyPharmacistFile = path.join(
-  __dirname,
-  "../data/dummyPharmacistData.json"
-);
-
-const readPharmacists = () => {
-  if (!fs.existsSync(dummyPharmacistFile)) return [];
-
-  const data = JSON.parse(
-    fs.readFileSync(dummyPharmacistFile, "utf8")
-  );
-
-  return Array.isArray(data) ? data : [];
-};
 
 // Only return fields required by the frontend.
 const safePharmacist = (pharmacist) => ({
@@ -38,87 +21,65 @@ const safePharmacist = (pharmacist) => ({
   contact: pharmacist.contact || "",
 });
 
-// Combine MongoDB and JSON profiles without duplicates.
+// Retrieve approved pharmacist profiles exclusively from MongoDB.
 const getAllProfiles = async () => {
-  const databasePharmacists = await User.find({
+  const pharmacists = await User.find({
     role: "pharmacist",
-    $or: [
-      { status: "approved" },
-      { status: { $exists: false } },
-    ],
+    status: "approved",
   })
     .select(
-      "userId name email image medicines location pharmacyName contact"
+      "userId name email image medicines availability location pharmacyName licenseNumber address contact"
     )
     .lean();
 
-  const databaseIds = new Set(
-    databasePharmacists.map((p) => p.userId)
-  );
-
-  const jsonPharmacists = readPharmacists().filter(
-    (p) => !databaseIds.has(p.userId)
-  );
-
-  return [
-    ...databasePharmacists.map(safePharmacist),
-    ...jsonPharmacists.map(safePharmacist),
-  ];
+  return pharmacists.map(safePharmacist);
 };
 
-// GET all pharmacists
+// GET all approved pharmacists
 exports.getAllPharmacists = async (req, res) => {
   try {
     const pharmacists = await getAllProfiles();
-    res.json(pharmacists);
+
+    return res.json(pharmacists);
   } catch (error) {
     console.error("Get pharmacists error:", error.message);
-    res.status(500).json({
+
+    return res.status(500).json({
       message: "Unable to retrieve pharmacists.",
     });
   }
 };
 
-// GET pharmacist by userId
+// GET approved pharmacist by userId
 exports.getPharmacistByUserId = async (req, res) => {
   try {
-      const databasePharmacist = await User.findOne({
-        userId: req.params.userId,
-        role: "pharmacist",
-        $or: [
-          { status: "approved" },
-          { status: { $exists: false } },
-        ],
-      })
+    const pharmacist = await User.findOne({
+      userId: req.params.userId,
+      role: "pharmacist",
+      status: "approved",
+    })
       .select(
-        "userId name email image medicines location pharmacyName contact"
+        "userId name email image medicines availability location pharmacyName licenseNumber address contact"
       )
       .lean();
 
-    if (databasePharmacist) {
-      return res.json(safePharmacist(databasePharmacist));
-    }
-
-    const jsonPharmacist = readPharmacists().find(
-      (p) => p.userId === req.params.userId
-    );
-
-    if (!jsonPharmacist) {
+    if (!pharmacist) {
       return res.status(404).json({
         message: "Pharmacist not found.",
       });
     }
 
-    res.json(safePharmacist(jsonPharmacist));
+    return res.json(safePharmacist(pharmacist));
   } catch (error) {
     console.error("Get pharmacist error:", error.message);
-    res.status(500).json({
+
+    return res.status(500).json({
       message: "Unable to retrieve pharmacist details.",
     });
   }
 };
 
-// GET logged-in pharmacist profile
+// GET logged-in pharmacist's own profile
 exports.getMyProfile = async (req, res) => {
   try {
     const pharmacist = await User.findOne({
@@ -134,21 +95,25 @@ exports.getMyProfile = async (req, res) => {
       });
     }
 
-    res.json(safePharmacist(pharmacist));
+    return res.json(safePharmacist(pharmacist));
   } catch (error) {
-    console.error("Get own pharmacist profile error:", error.message);
-    res.status(500).json({
+    console.error(
+      "Get own pharmacist profile error:",
+      error.message
+    );
+
+    return res.status(500).json({
       message: "Unable to retrieve your profile.",
     });
   }
 };
 
-// SEARCH pharmacists by medicine name
+// SEARCH approved pharmacists by medicine name
 exports.searchMedicine = async (req, res) => {
   try {
     const name =
       typeof req.query.name === "string"
-        ? req.query.name.trim().toLowerCase()
+        ? req.query.name.trim()
         : "";
 
     if (!name || name.length > 100) {
@@ -157,20 +122,27 @@ exports.searchMedicine = async (req, res) => {
       });
     }
 
-    const pharmacists = await getAllProfiles();
-
-    const results = pharmacists.filter((pharmacist) =>
-      pharmacist.medicines.some(
-        (medicine) =>
-          typeof medicine === "string" &&
-          medicine.toLowerCase().includes(name)
+    // Search medicine names directly in MongoDB.
+    const pharmacists = await User.find({
+      role: "pharmacist",
+      status: "approved",
+      medicines: {
+        $elemMatch: {
+          $regex: name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+          $options: "i",
+        },
+      },
+    })
+      .select(
+        "userId name email image medicines availability location pharmacyName licenseNumber address contact"
       )
-    );
+      .lean();
 
-    res.json(results);
+    return res.json(pharmacists.map(safePharmacist));
   } catch (error) {
     console.error("Medicine search error:", error.message);
-    res.status(500).json({
+
+    return res.status(500).json({
       message: "Unable to search medicines.",
     });
   }
@@ -236,10 +208,26 @@ exports.updateMyProfile = async (req, res) => {
           message: "Medicines must be a valid list of names.",
         });
       }
+
+      updates.medicines = updates.medicines.map(
+        (medicine) => medicine.trim()
+      );
     }
 
     if (updates.name !== undefined) {
       updates.name = updates.name.trim();
+    }
+
+    if (updates.pharmacyName !== undefined) {
+      updates.pharmacyName = updates.pharmacyName.trim();
+    }
+
+    if (updates.location !== undefined) {
+      updates.location = updates.location.trim();
+    }
+
+    if (updates.contact !== undefined) {
+      updates.contact = updates.contact.trim();
     }
 
     if (Object.keys(updates).length === 0) {
@@ -253,7 +241,9 @@ exports.updateMyProfile = async (req, res) => {
         _id: req.user._id,
         role: "pharmacist",
       },
-      { $set: updates },
+      {
+        $set: updates,
+      },
       {
         new: true,
         runValidators: true,
@@ -266,13 +256,20 @@ exports.updateMyProfile = async (req, res) => {
       });
     }
 
-    res.json({
+    return res.json({
       message: "Profile updated successfully.",
       pharmacist: safePharmacist(pharmacist.toObject()),
     });
   } catch (error) {
     console.error("Update pharmacist error:", error.message);
-    res.status(500).json({
+
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "A user with these details already exists.",
+      });
+    }
+
+    return res.status(500).json({
       message: "Unable to update pharmacist profile.",
     });
   }

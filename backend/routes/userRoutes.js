@@ -2,8 +2,6 @@
 const express = require("express");
 const router = express.Router();
 const multer = require("multer");
-const path = require("path");
-const fs = require("fs");
 
 const User = require("../models/User");
 const { auth } = require("../middleware/auth");
@@ -13,36 +11,6 @@ const {
   deleteProfileImage,
   isValidProfileImageId,
 } = require("../utils/profileImageStorage");
-
-// Existing JSON files
-const doctorFile = path.join(__dirname, "../data/dummyDoctorData.json");
-const patientFile = path.join(__dirname, "../data/dummyPatientData.json");
-const pharmacistFile = path.join(__dirname, "../data/dummyPharmacistData.json");
-
-// JSON helpers
-const readFile = (file) => {
-  if (!fs.existsSync(file)) return [];
-
-  const data = JSON.parse(fs.readFileSync(file, "utf8"));
-  return Array.isArray(data) ? data : [];
-};
-
-const writeFile = (file, data) => {
-  fs.writeFileSync(file, JSON.stringify(data, null, 2));
-};
-
-const getFileByRole = (role) => {
-  switch (role) {
-    case "doctor":
-      return doctorFile;
-    case "patient":
-      return patientFile;
-    case "pharmacist":
-      return pharmacistFile;
-    default:
-      return null;
-  }
-};
 
 // Image upload configuration - MongoDB GridFS
 const allowedImageTypes = {
@@ -176,7 +144,7 @@ router.put("/me", auth, upload.single("image"), async (req, res) => {
       }
     }
 
-    // Upload new profile image to GridFS
+    // Upload new profile image to MongoDB GridFS
     const previousImage = user.image;
     let newImageId = null;
 
@@ -185,7 +153,7 @@ router.put("/me", auth, upload.single("image"), async (req, res) => {
       user.image = newImageId;
     }
 
-    // Save updated user
+    // Save updated user directly in MongoDB
     await user.save();
 
     // Delete previous GridFS image only after successful save
@@ -204,49 +172,9 @@ router.put("/me", auth, upload.single("image"), async (req, res) => {
       }
     }
 
-    // Synchronize existing JSON profile data
-    const jsonFile = getFileByRole(user.role);
-
-    if (jsonFile) {
-      const usersJSON = readFile(jsonFile);
-
-      const index = usersJSON.findIndex(
-        (item) => item.userId === user.userId
-      );
-
-      const existingProfile =
-        index === -1 ? {} : usersJSON[index];
-
-      const updatedProfile = {
-        ...existingProfile,
-        name: user.name,
-        email: user.email,
-        contact: user.contact,
-        location: user.location,
-        age: user.age,
-        specialization: user.specialization,
-        experience: user.experience,
-        pharmacyName: user.pharmacyName,
-        medicalHistory: user.medicalHistory,
-        medicines: user.medicines,
-        availability: user.availability,
-        image: user.image,
-      };
-
-      // Never synchronize password hashes into JSON profiles
-      delete updatedProfile.password;
-
-      if (index === -1) {
-        usersJSON.push(updatedProfile);
-      } else {
-        usersJSON[index] = updatedProfile;
-      }
-
-      writeFile(jsonFile, usersJSON);
-    }
-
     // Return only safe profile information
     return res.json(getSafeUser(user));
+
   } catch (error) {
     console.error("Update profile error:", error.message);
 
