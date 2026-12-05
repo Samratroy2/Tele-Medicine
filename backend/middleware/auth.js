@@ -1,20 +1,39 @@
 
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+
 require("dotenv").config();
+
+// ================== AUTHENTICATION ==================
 
 const auth = async (req, res, next) => {
   try {
-    // Prefer the HttpOnly cookie.
-    // Bearer support is temporary for backward compatibility.
     const authHeader = req.headers.authorization;
 
-    const token =
-      req.cookies?.token ||
-      (authHeader?.startsWith("Bearer ")
-        ? authHeader.split(" ")[1]
-        : null);
+    // Read token from HttpOnly cookie first.
+    // Bearer token is retained for backward compatibility.
+    const cookieToken = req.cookies?.token;
 
+    const bearerToken =
+      authHeader?.startsWith("Bearer ")
+        ? authHeader.split(" ")[1]
+        : null;
+
+    const token = cookieToken || bearerToken;
+
+    // Safe authentication diagnostics.
+    // Never log actual cookie or JWT values.
+    console.log("AUTH DEBUG:", {
+      method: req.method,
+      path: req.originalUrl,
+      origin: req.headers.origin || null,
+      hasCookies: Boolean(req.headers.cookie),
+      hasTokenCookie: Boolean(cookieToken),
+      hasAuthorization: Boolean(authHeader),
+      hasBearerToken: Boolean(bearerToken),
+    });
+
+    // Reject requests without authentication.
     if (!token) {
       return res.status(401).json({
         success: false,
@@ -22,15 +41,30 @@ const auth = async (req, res, next) => {
       });
     }
 
+    // Verify JWT configuration.
     if (!process.env.JWT_SECRET) {
+      console.error("AUTH ERROR: JWT_SECRET is missing.");
+
       return res.status(500).json({
         success: false,
         message: "Authentication configuration error.",
       });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    // Verify JWT.
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET
+    );
 
+    if (!decoded.id) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid authentication token.",
+      });
+    }
+
+    // Find authenticated user in MongoDB.
     const user = await User.findById(decoded.id).select("-password");
 
     if (!user) {
@@ -56,10 +90,13 @@ const auth = async (req, res, next) => {
       });
     }
 
+    // Attach authenticated user to request.
     req.user = user;
+
     next();
+
   } catch (err) {
-    console.error("Auth middleware error:", err.message);
+    console.error("AUTH ERROR:", err.message);
 
     return res.status(401).json({
       success: false,
@@ -68,9 +105,14 @@ const auth = async (req, res, next) => {
   }
 };
 
+// ================== ROLE AUTHORIZATION ==================
+
 const requireRole = (...allowedRoles) => {
   return (req, res, next) => {
-    if (!req.user || !allowedRoles.includes(req.user.role)) {
+    if (
+      !req.user ||
+      !allowedRoles.includes(req.user.role)
+    ) {
       return res.status(403).json({
         success: false,
         message: "Access denied",
@@ -81,4 +123,9 @@ const requireRole = (...allowedRoles) => {
   };
 };
 
-module.exports = { auth, requireRole };
+// ================== EXPORTS ==================
+
+module.exports = {
+  auth,
+  requireRole,
+};
