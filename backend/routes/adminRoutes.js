@@ -3,7 +3,7 @@ const express = require("express");
 const router = express.Router();
 
 const User = require("../models/User");
-const Appointment = require("../models/Appointment");
+const Appointment = require("../models/appointment");
 
 const { auth } = require("../middleware/auth");
 const isAdmin = require("../middleware/isAdmin");

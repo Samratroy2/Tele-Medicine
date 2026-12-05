@@ -1,5 +1,5 @@
 // backend/controllers/appointmentsController.js
-const Appointment = require("../models/Appointment");
+const Appointment = require("../models/appointment");
 const User = require("../models/User");
 const nodemailer = require("nodemailer");
 
