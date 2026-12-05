@@ -14,4 +14,6 @@ const appointmentSchema = new mongoose.Schema({
   prescription: { type: String, default: null },
 }, { timestamps: true });
 
-module.exports = mongoose.model("Appointment", appointmentSchema);
+module.exports =
+  mongoose.models.Appointment ||
+  mongoose.model("Appointment", appointmentSchema);

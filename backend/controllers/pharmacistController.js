@@ -42,6 +42,10 @@ const safePharmacist = (pharmacist) => ({
 const getAllProfiles = async () => {
   const databasePharmacists = await User.find({
     role: "pharmacist",
+    $or: [
+      { status: "approved" },
+      { status: { $exists: false } },
+    ],
   })
     .select(
       "userId name email image medicines location pharmacyName contact"
@@ -78,10 +82,14 @@ exports.getAllPharmacists = async (req, res) => {
 // GET pharmacist by userId
 exports.getPharmacistByUserId = async (req, res) => {
   try {
-    const databasePharmacist = await User.findOne({
-      userId: req.params.userId,
-      role: "pharmacist",
-    })
+      const databasePharmacist = await User.findOne({
+        userId: req.params.userId,
+        role: "pharmacist",
+        $or: [
+          { status: "approved" },
+          { status: { $exists: false } },
+        ],
+      })
       .select(
         "userId name email image medicines location pharmacyName contact"
       )

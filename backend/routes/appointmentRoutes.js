@@ -2,22 +2,21 @@
 const express = require("express");
 const router = express.Router();
 
-const fs = require("fs");
-const path = require("path");
-const crypto = require("crypto");
+const mongoose = require("mongoose");
 const multer = require("multer");
+const path = require("path");
+const fs = require("fs");
+const { Readable } = require("stream");
 
-const Appointment = require("../models/Appointment");
+const Appointment = require("../models/appointment");
 const User = require("../models/User");
 const { auth, requireRole } = require("../middleware/auth");
 
-// Store prescriptions outside the publicly accessible uploads folder.
-const prescriptionsDir = path.join(
+// Legacy local storage support for existing prescription records.
+const legacyDir = path.join(
   __dirname,
   "../private_uploads/prescriptions"
 );
-
-fs.mkdirSync(prescriptionsDir, { recursive: true });
 
 const allowedTypes = {
   ".pdf": ["application/pdf"],
@@ -26,19 +25,23 @@ const allowedTypes = {
   ".png": ["image/png"],
 };
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, prescriptionsDir);
-  },
+// GridFS bucket. Files are stored in:
+// prescriptions.files
+// prescriptions.chunks
+const getBucket = () => {
+  if (!mongoose.connection.db) {
+    throw new Error("MongoDB is not connected.");
+  }
 
-  filename: (req, file, cb) => {
-    const extension = path.extname(file.originalname).toLowerCase();
-    cb(null, `${crypto.randomUUID()}${extension}`);
-  },
-});
+  return new mongoose.mongo.GridFSBucket(
+    mongoose.connection.db,
+    { bucketName: "prescriptions" }
+  );
+};
 
+// Store uploads temporarily in memory before sending to GridFS.
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: {
     fileSize: 5 * 1024 * 1024,
     files: 1,
@@ -48,7 +51,9 @@ const upload = multer({
     const validMimeTypes = allowedTypes[extension];
 
     if (!validMimeTypes || !validMimeTypes.includes(file.mimetype)) {
-      return cb(new Error("Only PDF, JPG and PNG files are allowed."));
+      return cb(
+        new Error("Only PDF, JPG and PNG files are allowed.")
+      );
     }
 
     cb(null, true);
@@ -57,6 +62,62 @@ const upload = multer({
 
 const normalizeId = (value) =>
   String(value || "").trim().toLowerCase();
+
+const isGridFSId = (value) =>
+  mongoose.Types.ObjectId.isValid(value) &&
+  String(value).length === 24;
+
+// Upload a buffer to MongoDB GridFS.
+const savePrescription = (file, appointmentId) => {
+  return new Promise((resolve, reject) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    const filename = `${new mongoose.Types.ObjectId()}${extension}`;
+
+    const bucket = getBucket();
+
+    const uploadStream = bucket.openUploadStream(filename, {
+      contentType: file.mimetype,
+      metadata: {
+        appointmentId: String(appointmentId || ""),
+        uploadedAt: new Date(),
+      },
+    });
+
+    uploadStream.on("error", reject);
+
+    uploadStream.on("finish", () => {
+      resolve(uploadStream.id.toString());
+    });
+
+    Readable.from(file.buffer).pipe(uploadStream);
+  });
+};
+
+// Delete a GridFS file.
+const deleteGridFSFile = async (fileId) => {
+  if (!isGridFSId(fileId)) return;
+
+  await getBucket().delete(
+    new mongoose.Types.ObjectId(fileId)
+  );
+};
+
+// Delete either a GridFS file or a legacy local file.
+const deletePrescription = async (fileReference) => {
+  if (!fileReference) return;
+
+  if (isGridFSId(fileReference)) {
+    await deleteGridFSFile(fileReference);
+    return;
+  }
+
+  const filename = path.basename(fileReference);
+  const filePath = path.join(legacyDir, filename);
+
+  if (fs.existsSync(filePath)) {
+    fs.unlinkSync(filePath);
+  }
+};
 
 const toClientAppointment = (appointment) => {
   const item = appointment.toObject
@@ -73,7 +134,6 @@ const toClientAppointment = (appointment) => {
 };
 
 // ---------------- GET ALL APPOINTMENTS ----------------
-// Only administrators can access the complete appointment list.
 router.get(
   "/",
   auth,
@@ -155,19 +215,18 @@ router.get(
 );
 
 // ---------------- CREATE APPOINTMENT ----------------
-// Patient identity is taken from the verified JWT, never the request body.
 router.post(
   "/",
   auth,
   requireRole("patient"),
   upload.single("prescriptionFile"),
   async (req, res) => {
+    let uploadedFileId = null;
+
     try {
       const { doctorId, date, time } = req.body;
 
       if (!doctorId || !date || !time) {
-        if (req.file) fs.unlinkSync(req.file.path);
-
         return res.status(400).json({
           message: "Doctor, date and time are required.",
         });
@@ -179,11 +238,13 @@ router.post(
       }).select("userId name email");
 
       if (!doctor) {
-        if (req.file) fs.unlinkSync(req.file.path);
-
         return res.status(404).json({
           message: "Selected doctor was not found.",
         });
+      }
+
+      if (req.file) {
+        uploadedFileId = await savePrescription(req.file);
       }
 
       const appointment = new Appointment({
@@ -199,7 +260,7 @@ router.post(
         time,
         status: "pending",
         meetLink: "",
-        prescription: req.file ? req.file.filename : null,
+        prescription: uploadedFileId,
       });
 
       await appointment.save();
@@ -209,8 +270,12 @@ router.post(
         appointment: toClientAppointment(appointment),
       });
     } catch (error) {
-      if (req.file && fs.existsSync(req.file.path)) {
-        fs.unlinkSync(req.file.path);
+      if (uploadedFileId) {
+        try {
+          await deleteGridFSFile(uploadedFileId);
+        } catch (cleanupError) {
+          console.error("File cleanup error:", cleanupError.message);
+        }
       }
 
       console.error("Create appointment error:", error.message);
@@ -303,6 +368,8 @@ router.post(
   requireRole("doctor"),
   upload.single("prescription"),
   async (req, res) => {
+    let uploadedFileId = null;
+
     try {
       if (!req.file) {
         return res.status(400).json({
@@ -313,8 +380,6 @@ router.post(
       const appointment = await Appointment.findById(req.params.id);
 
       if (!appointment) {
-        fs.unlinkSync(req.file.path);
-
         return res.status(404).json({
           message: "Appointment not found.",
         });
@@ -324,32 +389,36 @@ router.post(
         normalizeId(appointment.doctorId) !==
         normalizeId(req.user.userId)
       ) {
-        fs.unlinkSync(req.file.path);
-
         return res.status(403).json({
           message: "You cannot upload a prescription for this appointment.",
         });
       }
 
       if (appointment.status !== "approved") {
-        fs.unlinkSync(req.file.path);
-
         return res.status(409).json({
           message: "Prescriptions can only be uploaded for approved appointments.",
         });
       }
 
+      uploadedFileId = await savePrescription(
+        req.file,
+        appointment._id
+      );
+
       const oldFile = appointment.prescription;
 
-      appointment.prescription = req.file.filename;
+      appointment.prescription = uploadedFileId;
       await appointment.save();
 
-      // Remove the previous file after the new record is saved.
+      // Delete the previous file only after saving the new reference.
       if (oldFile) {
-        const oldPath = path.join(prescriptionsDir, path.basename(oldFile));
-
-        if (fs.existsSync(oldPath)) {
-          fs.unlinkSync(oldPath);
+        try {
+          await deletePrescription(oldFile);
+        } catch (deleteError) {
+          console.error(
+            "Old prescription cleanup error:",
+            deleteError.message
+          );
         }
       }
 
@@ -358,8 +427,12 @@ router.post(
         appointment: toClientAppointment(appointment),
       });
     } catch (error) {
-      if (req.file && fs.existsSync(req.file.path)) {
-        fs.unlinkSync(req.file.path);
+      if (uploadedFileId) {
+        try {
+          await deleteGridFSFile(uploadedFileId);
+        } catch (cleanupError) {
+          console.error("File cleanup error:", cleanupError.message);
+        }
       }
 
       console.error("Prescription upload error:", error.message);
@@ -371,8 +444,7 @@ router.post(
   }
 );
 
-// ---------------- SECURE PRESCRIPTION VIEW ----------------
-// Only the assigned doctor or appointment-owning patient can access it.
+// ---------------- SECURE PRESCRIPTION DOWNLOAD ----------------
 router.get(
   "/:id/prescription",
   auth,
@@ -402,23 +474,76 @@ router.get(
         });
       }
 
-      const filename = path.basename(appointment.prescription);
-      const filePath = path.join(prescriptionsDir, filename);
+      const fileReference = appointment.prescription;
 
-      if (!fs.existsSync(filePath)) {
+      // Backward compatibility for files stored on the old local disk.
+      if (!isGridFSId(fileReference)) {
+        const filename = path.basename(fileReference);
+        const filePath = path.join(legacyDir, filename);
+
+        if (!fs.existsSync(filePath)) {
+          return res.status(404).json({
+            message: "Prescription file is unavailable.",
+          });
+        }
+
+        res.setHeader("Cache-Control", "private, no-store");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+
+        return res.download(filePath);
+      }
+
+      const bucket = getBucket();
+      const fileId = new mongoose.Types.ObjectId(fileReference);
+
+      const files = await bucket.find({ _id: fileId }).toArray();
+
+      if (!files.length) {
         return res.status(404).json({
           message: "Prescription file is unavailable.",
         });
       }
 
-      res.download(filePath);
+      const file = files[0];
+      const safeFilename = path.basename(file.filename);
+
+      res.setHeader(
+        "Content-Type",
+        file.contentType || "application/octet-stream"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${safeFilename}"`
+      );
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+
+      const downloadStream = bucket.openDownloadStream(fileId);
+
+      downloadStream.on("error", (error) => {
+        console.error("GridFS download error:", error.message);
+
+        if (!res.headersSent) {
+          res.status(500).json({
+            message: "Unable to retrieve prescription.",
+          });
+        } else {
+          res.destroy(error);
+        }
+      });
+
+      downloadStream.pipe(res);
     } catch (error) {
       console.error("Prescription view error:", error.message);
-      res.status(500).json({
-        message: "Unable to retrieve prescription.",
-      });
+
+      if (!res.headersSent) {
+        res.status(500).json({
+          message: "Unable to retrieve prescription.",
+        });
+      }
     }
   }
 );
 
 module.exports = router;
+

@@ -3,6 +3,7 @@ const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const nodemailer = require("nodemailer");
+const { randomBytes } = require("crypto");
 
 require("dotenv").config();
 
@@ -23,25 +24,165 @@ const generateToken = (user) => {
   );
 };
 
-// ================== SIGNUP ==================
-// Public registration is disabled for this demo.
+
+// ================== SIGNUP =================
+
 const signupUser = async (req, res) => {
-  return res.status(403).json({
-    success: false,
-    message:
-      "Public registration is disabled for this demonstration. Please use a demo account.",
-  });
+  try {
+    const { name, email, password, gender } = req.body;
+
+    // Only these roles are allowed through public signup.
+    const requestedRole = req.body.role || "patient";
+
+    console.log("========== SIGNUP DEBUG ==========");
+    console.log("Request body:", req.body);
+    console.log("Received role:", req.body.role);
+    console.log("Final role:", requestedRole);
+    console.log("==================================");
+
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !gender
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Name, email, password and gender are required.",
+      });
+    }
+
+    if (!["patient", "doctor", "pharmacist"].includes(requestedRole)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid role selection.",
+      });
+    }
+
+    const normalizedName = name.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (normalizedName.length < 2 || normalizedName.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Name must contain between 2 and 100 characters.",
+      });
+    }
+
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must contain at least 8 characters.",
+      });
+    }
+
+    if (!["male", "female", "other"].includes(gender)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid gender selection.",
+      });
+    }
+
+    const existingUser = await User.findOne({
+      email: normalizedEmail,
+    });
+
+    if (existingUser) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this email already exists.",
+      });
+    }
+
+    // The server determines the account status.
+    const accountStatus =
+      requestedRole === "patient" ? "approved" : "pending";
+
+    // Generate a unique ID using the selected role.
+    const userId = `${requestedRole}_${Date.now()}_${randomBytes(4).toString("hex")}`;
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+
+    const user = await User.create({
+      name: normalizedName,
+      email: normalizedEmail,
+      password: hashedPassword,
+      userId,
+      role: requestedRole,
+      gender,
+      status: accountStatus,
+      approvedAt:
+        accountStatus === "approved" ? new Date() : null,
+      approvedBy: null,
+      rejectionReason: "",
+    });
+
+    const userResponse = {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      gender: user.gender,
+      userId: user.userId,
+      image: user.image,
+      status: user.status,
+    };
+
+    // Patients can log in immediately.
+    if (requestedRole === "patient") {
+      const token = generateToken(user);
+
+      return res.status(201).json({
+        success: true,
+        status: "approved",
+        message: "Patient account created successfully.",
+        user: userResponse,
+        token,
+      });
+    }
+
+    // Doctors and pharmacists must wait for admin approval.
+    return res.status(201).json({
+      success: true,
+      status: "pending",
+      message:
+        "Registration submitted successfully. Your account is awaiting admin approval.",
+      user: userResponse,
+    });
+
+  } catch (err) {
+    console.error("Signup error:", err.message);
+
+    if (err.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "This email or user ID is already registered.",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to create account. Please try again.",
+    });
+  }
 };
 
+
 // ================== LOGIN ==================
+
 const loginUser = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !email.trim() ||
+      !password
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Email and password are required",
+        message: "Email and password are required.",
       });
     }
 
@@ -54,19 +195,39 @@ const loginUser = async (req, res) => {
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: "Invalid email or password",
+        message: "Invalid email or password.",
       });
     }
 
-    const isMatch = await bcrypt.compare(
-      password,
-      user.password
-    );
+    const isMatch = await bcrypt.compare(password, user.password);
 
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: "Invalid email or password",
+        message: "Invalid email or password.",
+      });
+    }
+
+    // Check approval status after verifying the password.
+    // Missing status is allowed for older existing accounts.
+    if (
+      ["doctor", "pharmacist"].includes(user.role) &&
+      user.status &&
+      user.status !== "approved"
+    ) {
+      if (user.status === "pending") {
+        return res.status(403).json({
+          success: false,
+          status: "pending",
+          message: "Your account is awaiting admin approval.",
+        });
+      }
+
+      return res.status(403).json({
+        success: false,
+        status: user.status,
+        message:
+          "Your registration has not been approved. Please contact the administrator.",
       });
     }
 
@@ -74,8 +235,7 @@ const loginUser = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Login successful",
-
+      message: "Login successful.",
       user: {
         id: user._id,
         name: user.name,
@@ -84,8 +244,8 @@ const loginUser = async (req, res) => {
         gender: user.gender,
         userId: user.userId,
         image: user.image,
+        status: user.status || "approved",
       },
-
       token,
     });
 
@@ -98,6 +258,7 @@ const loginUser = async (req, res) => {
     });
   }
 };
+
 
 // ================== FORGOT PASSWORD ==================
 const forgotPassword = async (req, res) => {

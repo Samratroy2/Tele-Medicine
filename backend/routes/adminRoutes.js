@@ -16,10 +16,10 @@ const PROTECTED_DEMO_IDS = [
 ];
 
 // GET all users - admin only
-router.get("/", auth, isAdmin, async (req, res) => {
+router.get("/users", auth, isAdmin, async (req, res) => {
   try {
     const users = await User.find()
-      .select("name email userId role gender image")
+      .select("name email userId role gender image status")
       .lean();
 
     res.json(users);
@@ -27,6 +27,135 @@ router.get("/", auth, isAdmin, async (req, res) => {
     console.error("Admin users error:", error.message);
     res.status(500).json({
       message: "Unable to retrieve users.",
+    });
+  }
+});
+
+// GET pending doctor and pharmacist registrations
+router.get("/pending-approvals", auth, isAdmin, async (req, res) => {
+  try {
+    const users = await User.find({
+      role: { $in: ["doctor", "pharmacist"] },
+      status: "pending",
+    })
+      .select(
+        "name email userId role gender specialization experience location contact pharmacyName image status createdAt"
+      )
+      .sort({ createdAt: 1 })
+      .lean();
+
+    res.json({
+      success: true,
+      count: users.length,
+      users,
+    });
+  } catch (error) {
+    console.error("Pending approvals error:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Unable to retrieve pending registrations.",
+    });
+  }
+});
+
+// APPROVE doctor or pharmacist registration
+router.patch("/approve/:userId", auth, isAdmin, async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    if (!userId || userId.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid user ID.",
+      });
+    }
+
+    const user = await User.findOne({
+      userId,
+      role: { $in: ["doctor", "pharmacist"] },
+      status: "pending",
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "Pending registration not found.",
+      });
+    }
+
+    user.status = "approved";
+    user.approvedAt = new Date();
+    user.approvedBy = req.user._id;
+    user.rejectionReason = "";
+
+    await user.save();
+
+    res.json({
+      success: true,
+      message: "Registration approved successfully.",
+      user: {
+        userId: user.userId,
+        name: user.name,
+        role: user.role,
+        status: user.status,
+      },
+    });
+  } catch (error) {
+    console.error("Approve registration error:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Unable to approve registration.",
+    });
+  }
+});
+
+// REJECT doctor or pharmacist registration
+router.patch("/reject/:userId", auth, isAdmin, async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    if (!userId || userId.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid user ID.",
+      });
+    }
+
+    const user = await User.findOne({
+      userId,
+      role: { $in: ["doctor", "pharmacist"] },
+      status: "pending",
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "Pending registration not found.",
+      });
+    }
+
+    user.status = "rejected";
+    user.approvedAt = null;
+    user.approvedBy = req.user._id;
+    user.rejectionReason = "Registration rejected by administrator.";
+
+    await user.save();
+
+    res.json({
+      success: true,
+      message: "Registration rejected successfully.",
+      user: {
+        userId: user.userId,
+        name: user.name,
+        role: user.role,
+        status: user.status,
+      },
+    });
+  } catch (error) {
+    console.error("Reject registration error:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Unable to reject registration.",
     });
   }
 });
@@ -79,7 +208,6 @@ router.delete("/users/:userId", auth, isAdmin, async (req, res) => {
 
     await user.deleteOne();
 
-    // Do not modify JSON demonstration profiles.
     res.json({
       success: true,
       message: "User deleted successfully.",

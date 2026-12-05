@@ -33,6 +33,30 @@ const userSchema = new mongoose.Schema({
     required: true,
   },
 
+  // Account approval status
+  status: {
+    type: String,
+    enum: ["pending", "approved", "rejected"],
+    default: "approved",
+    index: true,
+  },
+
+  approvedAt: {
+    type: Date,
+    default: null,
+  },
+
+  approvedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    default: null,
+  },
+
+  rejectionReason: {
+    type: String,
+    default: "",
+  },
+
   gender: {
     type: String,
     enum: ["male", "female", "other"],

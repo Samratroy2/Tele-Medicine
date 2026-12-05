@@ -13,11 +13,28 @@ const doctorRoutes = require('./routes/doctorRoutes');       // make sure filena
 const pharmacistRoutes = require('./routes/pharmacistRoutes');
 const patientRoutes = require('./routes/patientRoutes');
 const appointmentRoutes = require('./routes/appointmentRoutes');
+const profileImageRoutes = require("./routes/profileImageRoutes");
 
 const app = express();
 
 // Middleware
-app.use(cors());
+const allowedOrigins = [
+  "https://telemedicine-6d8e6.web.app",
+  "http://localhost:3000",
+  "http://localhost:5173",
+  "http://localhost:5174"
+];
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error("Not allowed by CORS"));
+  }
+}));
+
 app.use(express.json());
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
@@ -29,20 +46,41 @@ app.use('/api/doctors', doctorRoutes);
 app.use('/api/pharmacists', pharmacistRoutes);
 app.use('/api/patients', patientRoutes);
 app.use('/api/appointments', appointmentRoutes);
+app.use('/api/profile-images', profileImageRoutes);
+
+// Health check
+app.get('/api/health', (req, res) => {
+  res.status(200).json({
+    status: 'OK',
+    message: 'Telemedicine Backend is running'
+  });
+});
 
 // Root route
 app.get('/', (req, res) => {
   res.send('Telemedicine Backend is running!');
 });
 
-// Connect to MongoDB
-mongoose.connect(process.env.MONGO_URI, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-})
-.then(() => console.log('MongoDB connected'))
-.catch(err => console.error('MongoDB connection error:', err));
-
-// Start server
+// Connect to MongoDB before starting the server
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+
+async function startServer() {
+  try {
+    if (!process.env.MONGO_URI) {
+      throw new Error('MONGO_URI is missing from environment variables');
+    }
+
+    await mongoose.connect(process.env.MONGO_URI);
+
+    console.log('MongoDB connected successfully');
+
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error('Backend startup failed:', error.message);
+    process.exit(1);
+  }
+}
+
+startServer();

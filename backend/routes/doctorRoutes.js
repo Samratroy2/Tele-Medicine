@@ -71,6 +71,10 @@ router.get("/", async (req, res) => {
 
     const databaseDoctors = await User.find({
       role: "doctor",
+      $or: [
+        { status: "approved" },
+        { status: { $exists: false } },
+      ],
     })
       .select(
         "userId name email specialization experience availability location contact image rating patientsServed"
@@ -95,9 +99,13 @@ router.get("/", async (req, res) => {
 router.get("/:id", async (req, res) => {
   try {
     const databaseDoctor = await User.findOne({
-      userId: req.params.id,
-      role: "doctor",
-    })
+  userId: req.params.id,
+  role: "doctor",
+  $or: [
+    { status: "approved" },
+    { status: { $exists: false } },
+  ],
+})
       .select(
         "userId name email specialization experience availability location contact image rating patientsServed"
       )

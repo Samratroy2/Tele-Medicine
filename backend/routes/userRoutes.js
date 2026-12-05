@@ -4,10 +4,15 @@ const router = express.Router();
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
-const crypto = require("crypto");
 
 const User = require("../models/User");
 const { auth } = require("../middleware/auth");
+
+const {
+  saveProfileImage,
+  deleteProfileImage,
+  isValidProfileImageId,
+} = require("../utils/profileImageStorage");
 
 // Existing JSON files
 const doctorFile = path.join(__dirname, "../data/dummyDoctorData.json");
@@ -39,36 +44,23 @@ const getFileByRole = (role) => {
   }
 };
 
-// Image upload configuration
-const uploadDir = path.join(__dirname, "../uploads");
-fs.mkdirSync(uploadDir, { recursive: true });
-
+// Image upload configuration - MongoDB GridFS
 const allowedImageTypes = {
-  "image/jpeg": ".jpg",
-  "image/png": ".png",
-  "image/webp": ".webp",
+  "image/jpeg": true,
+  "image/png": true,
+  "image/webp": true,
 };
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadDir);
-  },
-
-  filename: (req, file, cb) => {
-    const extension = allowedImageTypes[file.mimetype];
-
-    cb(null, `${crypto.randomBytes(16).toString("hex")}${extension}`);
-  },
-});
-
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: {
     fileSize: 2 * 1024 * 1024,
   },
   fileFilter: (req, file, cb) => {
     if (!allowedImageTypes[file.mimetype]) {
-      return cb(new Error("Only JPG, PNG and WEBP images are allowed."));
+      return cb(
+        new Error("Only JPG, PNG and WEBP images are allowed.")
+      );
     }
 
     cb(null, true);
@@ -112,11 +104,11 @@ router.get("/me", auth, async (req, res) => {
       });
     }
 
-    res.json(user);
+    return res.json(user);
   } catch (error) {
     console.error("Get current user error:", error.message);
 
-    res.status(500).json({
+    return res.status(500).json({
       message: "Unable to retrieve profile.",
     });
   }
@@ -184,12 +176,33 @@ router.put("/me", auth, upload.single("image"), async (req, res) => {
       }
     }
 
-    // Update profile image
+    // Upload new profile image to GridFS
+    const previousImage = user.image;
+    let newImageId = null;
+
     if (req.file) {
-      user.image = `/uploads/${req.file.filename}`;
+      newImageId = await saveProfileImage(req.file, user.userId);
+      user.image = newImageId;
     }
 
+    // Save updated user
     await user.save();
+
+    // Delete previous GridFS image only after successful save
+    if (
+      newImageId &&
+      previousImage &&
+      isValidProfileImageId(previousImage)
+    ) {
+      try {
+        await deleteProfileImage(previousImage);
+      } catch (deleteError) {
+        console.error(
+          "Previous profile image cleanup failed:",
+          deleteError.message
+        );
+      }
+    }
 
     // Synchronize existing JSON profile data
     const jsonFile = getFileByRole(user.role);
@@ -233,7 +246,7 @@ router.put("/me", auth, upload.single("image"), async (req, res) => {
     }
 
     // Return only safe profile information
-    res.json(getSafeUser(user));
+    return res.json(getSafeUser(user));
   } catch (error) {
     console.error("Update profile error:", error.message);
 
@@ -243,7 +256,7 @@ router.put("/me", auth, upload.single("image"), async (req, res) => {
       });
     }
 
-    res.status(500).json({
+    return res.status(500).json({
       message: "Unable to update profile.",
     });
   }

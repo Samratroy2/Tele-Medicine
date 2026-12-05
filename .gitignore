@@ -67,3 +67,11 @@ node_modules/
 
 # dataconnect generated files
 .dataconnect
+
+# User-uploaded files (keep out of Git)
+backend/uploads/
+backend/private_uploads/
+
+# User-uploaded files
+backend/uploads/
+backend/private_uploads/
