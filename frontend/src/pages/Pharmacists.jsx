@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import PharmacistCard from '../components/PharmacistCard';
@@ -12,7 +13,8 @@ export default function Pharmacists() {
   useEffect(() => {
     const fetchPharmacists = async () => {
       try {
-        const res = await axios.get('${API_URL}/api/pharmacists');
+        const res = await axios.get(`${API_URL}/api/pharmacists`);
+
         if (Array.isArray(res.data)) {
           setPharmacists(res.data);
         } else {
@@ -20,16 +22,18 @@ export default function Pharmacists() {
           setError('Invalid response from server.');
         }
       } catch (err) {
-        console.error('Error fetching pharmacists:', err);
+        console.error('Error fetching pharmacists:', err.response?.data || err);
         setError('Failed to load pharmacists.');
       } finally {
         setLoading(false);
       }
     };
+
     fetchPharmacists();
   }, []);
 
   if (loading) return <p>Loading pharmacists...</p>;
+
   if (error) return <p style={{ color: 'red' }}>{error}</p>;
 
   return (
@@ -38,7 +42,10 @@ export default function Pharmacists() {
         <p>No pharmacists found.</p>
       ) : (
         pharmacists.map((pharmacist) => (
-          <PharmacistCard key={pharmacist.userId} pharmacist={pharmacist} />
+          <PharmacistCard
+            key={pharmacist.userId}
+            pharmacist={pharmacist}
+          />
         ))
       )}
     </div>

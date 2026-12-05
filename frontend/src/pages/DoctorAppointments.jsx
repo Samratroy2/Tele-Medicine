@@ -7,7 +7,7 @@ import "./DoctorAppointments.css";
 import API_URL from "../config";
 
 const DoctorAppointments = () => {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
 
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -15,19 +15,32 @@ const DoctorAppointments = () => {
 
   useEffect(() => {
     const fetchAppointments = async () => {
-      if (!user?.userId) {
+      if (!user?.userId || !token) {
+        setAppointments([]);
         setLoading(false);
         return;
       }
 
       try {
+        setLoading(true);
+        setError("");
+
         const res = await axios.get(
-          `${API_URL}/api/appointments/doctor/${user.userId}`
+          `${API_URL}/api/appointments/doctor/${user.userId}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
         );
 
         setAppointments(res.data || []);
       } catch (err) {
-        console.error(err);
+        console.error(
+          "Fetch doctor appointments error:",
+          err.response?.data || err.message
+        );
+
         setError(
           err.response?.data?.message ||
           "Failed to fetch appointments."
@@ -38,7 +51,7 @@ const DoctorAppointments = () => {
     };
 
     fetchAppointments();
-  }, [user?.userId]);
+  }, [user?.userId, token]);
 
   const handleAction = async (
     appointmentId,
@@ -48,7 +61,12 @@ const DoctorAppointments = () => {
     try {
       const res = await axios.put(
         `${API_URL}/api/appointments/${appointmentId}`,
-        { status: action, meetLink }
+        { status: action, meetLink },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
       );
 
       setAppointments((prev) =>
@@ -63,7 +81,11 @@ const DoctorAppointments = () => {
         )
       );
     } catch (err) {
-      console.error(err);
+      console.error(
+        "Update appointment error:",
+        err.response?.data || err.message
+      );
+
       alert(
         err.response?.data?.message ||
         "Failed to update appointment."
@@ -71,69 +93,88 @@ const DoctorAppointments = () => {
     }
   };
 
-  
-const handlePrescriptionUpload = async (appointmentId, file) => {
-  if (!file) return;
+  const handlePrescriptionUpload = async (
+    appointmentId,
+    file
+  ) => {
+    if (!file) return;
 
-  if (file.size > 5 * 1024 * 1024) {
-    alert("File size must not exceed 5 MB.");
-    return;
-  }
+    if (file.size > 5 * 1024 * 1024) {
+      alert("File size must not exceed 5 MB.");
+      return;
+    }
 
-  const allowedTypes = [
-    "application/pdf",
-    "image/jpeg",
-    "image/png",
-  ];
+    const allowedTypes = [
+      "application/pdf",
+      "image/jpeg",
+      "image/png",
+    ];
 
-  if (!allowedTypes.includes(file.type)) {
-    alert("Only PDF, JPG and PNG files are allowed.");
-    return;
-  }
+    if (!allowedTypes.includes(file.type)) {
+      alert("Only PDF, JPG and PNG files are allowed.");
+      return;
+    }
 
-  const formData = new FormData();
-  formData.append("prescription", file);
+    const formData = new FormData();
+    formData.append("prescription", file);
 
-  try {
-    const res = await axios.post(
-      `${API_URL}/api/appointments/${appointmentId}/prescription`,
-      formData
-    );
+    try {
+      const res = await axios.post(
+        `${API_URL}/api/appointments/${appointmentId}/prescription`,
+        formData,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
 
-    setAppointments((prev) =>
-      prev.map((appointment) =>
-        appointment.id === appointmentId
-          ? {
-              ...appointment,
-              prescription: res.data.appointment.prescription,
-            }
-          : appointment
-      )
-    );
+      setAppointments((prev) =>
+        prev.map((appointment) =>
+          appointment.id === appointmentId
+            ? {
+                ...appointment,
+                prescription:
+                  res.data.appointment.prescription,
+              }
+            : appointment
+        )
+      );
 
-    alert("Prescription uploaded successfully!");
-  } catch (err) {
-    console.error(err);
-    alert(
-      err.response?.data?.message ||
-      "Failed to upload prescription."
-    );
-  }
-};
+      alert("Prescription uploaded successfully!");
+    } catch (err) {
+      console.error(
+        "Prescription upload error:",
+        err.response?.data || err.message
+      );
 
+      alert(
+        err.response?.data?.message ||
+        "Failed to upload prescription."
+      );
+    }
+  };
 
   const downloadPrescription = async (appointmentId) => {
     try {
       const res = await axios.get(
         `${API_URL}/api/appointments/${appointmentId}/prescription`,
-        { responseType: "blob" }
+        {
+          responseType: "blob",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
       );
 
       const mimeType = res.headers["content-type"] || "";
+
       const extension = mimeType.includes("pdf")
         ? "pdf"
         : mimeType.includes("png")
         ? "png"
+        : mimeType.includes("webp")
+        ? "webp"
         : "jpg";
 
       const blobUrl = window.URL.createObjectURL(res.data);
@@ -150,10 +191,13 @@ const handlePrescriptionUpload = async (appointmentId, file) => {
         window.URL.revokeObjectURL(blobUrl);
       }, 1000);
     } catch (err) {
-      console.error(err);
+      console.error(
+        "Prescription download error:",
+        err.response?.data || err.message
+      );
+
       alert(
-        err.response?.data?.message ||
-        "Unable to download prescription."
+        "Unable to download prescription. Please try again."
       );
     }
   };
@@ -186,7 +230,9 @@ const handlePrescriptionUpload = async (appointmentId, file) => {
             <strong>Time:</strong> {app.time}
           </p>
 
-          <p className={`appointment-status appointment-status-${app.status}`}>
+          <p
+            className={`appointment-status appointment-status-${app.status}`}
+          >
             <strong>Status:</strong> {app.status}
           </p>
 
@@ -252,12 +298,13 @@ const handlePrescriptionUpload = async (appointmentId, file) => {
               <input
                 type="file"
                 accept=".pdf,.jpg,.jpeg,.png"
-                onChange={(e) =>
+                onChange={(e) => {
                   handlePrescriptionUpload(
                     app.id,
                     e.target.files[0]
-                  )
-                }
+                  );
+                  e.target.value = "";
+                }}
               />
             </div>
           )}

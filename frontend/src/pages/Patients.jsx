@@ -1,11 +1,12 @@
 
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import axios from 'axios';
-import './PatientsDetails.css';
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import axios from "axios";
+import { useAuth } from "../contexts/AuthContext";
+import "./PatientsDetails.css";
 import API_URL from "../config";
 
-function PatientProfileImage({ patient }) {
+function PatientProfileImage({ patient, token }) {
   const [imageUrl, setImageUrl] = useState(null);
 
   useEffect(() => {
@@ -19,13 +20,20 @@ function PatientProfileImage({ patient }) {
       }
 
       try {
-        // GridFS private image using HttpOnly cookie
+        // GridFS private image using JWT Bearer token
         if (/^[a-fA-F0-9]{24}$/.test(patient.image)) {
+          if (!token) {
+            setImageUrl(null);
+            return;
+          }
+
           const response = await axios.get(
             `${API_URL}/api/profile-images/private/${patient.image}`,
             {
-              responseType: 'blob',
-              withCredentials: true,
+              responseType: "blob",
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
             }
           );
 
@@ -43,9 +51,9 @@ function PatientProfileImage({ patient }) {
         // Legacy and external images
         let url;
 
-        if (patient.image.startsWith('http')) {
+        if (patient.image.startsWith("http")) {
           url = patient.image;
-        } else if (patient.image.startsWith('/')) {
+        } else if (patient.image.startsWith("/")) {
           url = `${API_URL}${encodeURI(patient.image)}`;
         } else {
           url = `${API_URL}/uploads/${encodeURIComponent(patient.image)}`;
@@ -56,8 +64,8 @@ function PatientProfileImage({ patient }) {
         }
       } catch (error) {
         console.error(
-          'Patient image loading failed:',
-          error.message
+          "Patient image loading failed:",
+          error.response?.data || error.message
         );
 
         if (!cancelled) {
@@ -75,14 +83,14 @@ function PatientProfileImage({ patient }) {
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [patient?.image]);
+  }, [patient?.image, token]);
 
   if (!imageUrl) return null;
 
   return (
     <img
       src={imageUrl}
-      alt={patient.name || 'Patient'}
+      alt={patient.name || "Patient"}
       className="patient-card-photo"
       onError={() => setImageUrl(null)}
     />
@@ -90,18 +98,30 @@ function PatientProfileImage({ patient }) {
 }
 
 export default function Patients() {
+  const { token } = useAuth();
+
   const [patients, setPatients] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
+
+    if (!token) {
+      setError("Please log in again.");
+      setLoading(false);
+      return;
+    }
 
     const fetchPatients = async () => {
       try {
         const res = await axios.get(
           `${API_URL}/api/patients`,
-          { withCredentials: true }
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
         );
 
         if (!cancelled) {
@@ -109,16 +129,19 @@ export default function Patients() {
             setPatients(res.data);
           } else {
             setPatients([]);
-            setError('Invalid response from server');
+            setError("Invalid response from server");
           }
         }
       } catch (err) {
-        console.error('Error fetching patients:', err);
+        console.error(
+          "Error fetching patients:",
+          err.response?.data || err.message
+        );
 
         if (!cancelled) {
           setError(
             err.response?.data?.message ||
-            'Failed to load patients'
+            "Failed to load patients"
           );
         }
       } finally {
@@ -133,11 +156,17 @@ export default function Patients() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [token]);
 
   if (loading) return <p>Loading patients...</p>;
-  if (error) return <p style={{ color: 'red' }}>{error}</p>;
-  if (!patients.length) return <p>No patients found.</p>;
+
+  if (error) {
+    return <p style={{ color: "red" }}>{error}</p>;
+  }
+
+  if (!patients.length) {
+    return <p>No patients found.</p>;
+  }
 
   return (
     <div className="patients-page">
@@ -150,16 +179,19 @@ export default function Patients() {
             key={patient.userId || index}
             className="patient-card"
           >
-            <PatientProfileImage patient={patient} />
+            <PatientProfileImage
+              patient={patient}
+              token={token}
+            />
 
-            <h3>{patient.name || 'N/A'}</h3>
+            <h3>{patient.name || "N/A"}</h3>
 
             <p>
-              <strong>Age:</strong> {patient.age ?? 'N/A'}
+              <strong>Age:</strong> {patient.age ?? "N/A"}
             </p>
 
             <p>
-              <strong>Location:</strong> {patient.location || 'N/A'}
+              <strong>Location:</strong> {patient.location || "N/A"}
             </p>
           </Link>
         ))}

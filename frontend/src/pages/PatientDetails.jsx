@@ -1,24 +1,32 @@
 
-import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import axios from 'axios';
-import './Patients.css';
+import { useEffect, useState } from "react";
+import { useParams, Link } from "react-router-dom";
+import axios from "axios";
+import { useAuth } from "../contexts/AuthContext";
+import "./Patients.css";
 import API_URL from "../config";
 
 export default function PatientsDetails() {
   const { id } = useParams();
+  const { token } = useAuth();
 
   const [patient, setPatient] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [photoUrl, setPhotoUrl] = useState(null);
 
-  // Fetch patient details using HttpOnly cookie
+  // Fetch patient details using JWT Bearer token
   useEffect(() => {
     let cancelled = false;
 
     if (!id) {
-      setError('Invalid patient ID');
+      setError("Invalid patient ID");
+      setLoading(false);
+      return;
+    }
+
+    if (!token) {
+      setError("Please log in again.");
       setLoading(false);
       return;
     }
@@ -27,19 +35,26 @@ export default function PatientsDetails() {
       try {
         const res = await axios.get(
           `${API_URL}/api/patients/${encodeURIComponent(id)}`,
-          { withCredentials: true }
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
         );
 
         if (!cancelled) {
           setPatient(res.data);
         }
       } catch (err) {
-        console.error('Error fetching patient:', err);
+        console.error(
+          "Error fetching patient:",
+          err.response?.data || err.message
+        );
 
         if (!cancelled) {
           setError(
             err.response?.data?.message ||
-            'Failed to load patient details'
+            "Failed to load patient details"
           );
         }
       } finally {
@@ -54,7 +69,7 @@ export default function PatientsDetails() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, token]);
 
   // Load patient profile image
   useEffect(() => {
@@ -68,13 +83,20 @@ export default function PatientsDetails() {
       }
 
       try {
-        // GridFS image using HttpOnly cookie
+        // GridFS private image using JWT Bearer token
         if (/^[a-fA-F0-9]{24}$/.test(patient.image)) {
+          if (!token) {
+            setPhotoUrl(null);
+            return;
+          }
+
           const response = await axios.get(
             `${API_URL}/api/profile-images/private/${patient.image}`,
             {
-              responseType: 'blob',
-              withCredentials: true,
+              responseType: "blob",
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
             }
           );
 
@@ -92,9 +114,9 @@ export default function PatientsDetails() {
         // Legacy or external image
         let url;
 
-        if (patient.image.startsWith('http')) {
+        if (patient.image.startsWith("http")) {
           url = patient.image;
-        } else if (patient.image.startsWith('/')) {
+        } else if (patient.image.startsWith("/")) {
           url = `${API_URL}${encodeURI(patient.image)}`;
         } else {
           url = `${API_URL}/uploads/${encodeURIComponent(patient.image)}`;
@@ -105,8 +127,8 @@ export default function PatientsDetails() {
         }
       } catch (err) {
         console.error(
-          'Patient profile image loading failed:',
-          err.message
+          "Patient profile image loading failed:",
+          err.response?.data || err.message
         );
 
         if (!cancelled) {
@@ -124,10 +146,10 @@ export default function PatientsDetails() {
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [patient?.image]);
+  }, [patient?.image, token]);
 
   if (loading) return <p>Loading patient details...</p>;
-  if (error) return <p style={{ color: 'red' }}>{error}</p>;
+  if (error) return <p style={{ color: "red" }}>{error}</p>;
   if (!patient) return <p>Patient not found.</p>;
 
   return (
@@ -142,15 +164,15 @@ export default function PatientsDetails() {
         <p><strong>User ID:</strong> {patient.userId}</p>
         <p><strong>Email:</strong> {patient.email}</p>
         <p><strong>Role:</strong> {patient.role}</p>
-        <p><strong>Contact:</strong> {patient.contact || 'N/A'}</p>
-        <p><strong>Location:</strong> {patient.location || 'N/A'}</p>
+        <p><strong>Contact:</strong> {patient.contact || "N/A"}</p>
+        <p><strong>Location:</strong> {patient.location || "N/A"}</p>
 
         {photoUrl && (
           <>
             <p><strong>Profile Photo:</strong></p>
             <img
               src={photoUrl}
-              alt={patient.name || 'Patient'}
+              alt={patient.name || "Patient"}
               className="patient-photo"
               onError={() => setPhotoUrl(null)}
             />

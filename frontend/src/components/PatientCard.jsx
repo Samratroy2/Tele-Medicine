@@ -1,11 +1,13 @@
 
-import { Link } from 'react-router-dom';
-import { useEffect, useState } from 'react';
-import axios from 'axios';
-import './PatientCard.css';
+import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import axios from "axios";
+import { useAuth } from "../contexts/AuthContext";
+import "./PatientCard.css";
 import API_URL from "../config";
 
 export default function PatientCard({ patient }) {
+  const { token } = useAuth();
   const [imageUrl, setImageUrl] = useState(null);
 
   useEffect(() => {
@@ -22,12 +24,19 @@ export default function PatientCard({ patient }) {
         let url;
 
         if (/^[a-fA-F0-9]{24}$/.test(patient.image)) {
-          // Private GridFS image using HttpOnly cookie
+          // Private GridFS image using JWT Bearer token
+          if (!token) {
+            setImageUrl(null);
+            return;
+          }
+
           const response = await axios.get(
             `${API_URL}/api/profile-images/private/${patient.image}`,
             {
-              responseType: 'blob',
-              withCredentials: true,
+              responseType: "blob",
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
             }
           );
 
@@ -43,9 +52,9 @@ export default function PatientCard({ patient }) {
         }
 
         // Legacy and external images
-        if (patient.image.startsWith('http')) {
+        if (patient.image.startsWith("http")) {
           url = patient.image;
-        } else if (patient.image.startsWith('/')) {
+        } else if (patient.image.startsWith("/")) {
           url = `${API_URL}${encodeURI(patient.image)}`;
         } else {
           url = `${API_URL}/uploads/${encodeURIComponent(patient.image)}`;
@@ -56,8 +65,8 @@ export default function PatientCard({ patient }) {
         }
       } catch (error) {
         console.error(
-          'Patient image loading failed:',
-          error.message
+          "Patient image loading failed:",
+          error.response?.data || error.message
         );
 
         if (!cancelled) {
@@ -75,35 +84,41 @@ export default function PatientCard({ patient }) {
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [patient?.image]);
+  }, [patient?.image, token]);
 
   return (
     <div className="patient-card">
       {imageUrl && (
         <img
           src={imageUrl}
-          alt={patient.name || 'Patient'}
+          alt={patient.name || "Patient"}
           className="patient-card-image"
           onError={(e) => {
-            e.currentTarget.style.display = 'none';
+            e.currentTarget.style.display = "none";
           }}
         />
       )}
 
       <div className="patient-card-info">
         <h2 className="patient-card-name">
-          {patient.name || 'N/A'}
+          {patient.name || "N/A"}
         </h2>
 
-        <p><strong>Age:</strong> {patient.age ?? 'N/A'}</p>
-
-        <p><strong>Location:</strong> {patient.location || 'N/A'}</p>
-
-        <p><strong>Contact:</strong> {patient.contact || 'N/A'}</p>
+        <p>
+          <strong>Age:</strong> {patient.age ?? "N/A"}
+        </p>
 
         <p>
-          <strong>Medical History:</strong>{' '}
-          {patient.medicalHistory?.join(', ') || 'N/A'}
+          <strong>Location:</strong> {patient.location || "N/A"}
+        </p>
+
+        <p>
+          <strong>Contact:</strong> {patient.contact || "N/A"}
+        </p>
+
+        <p>
+          <strong>Medical History:</strong>{" "}
+          {patient.medicalHistory?.join(", ") || "N/A"}
         </p>
 
         <Link

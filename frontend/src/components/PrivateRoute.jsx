@@ -21,7 +21,7 @@ export default function PrivateRoute({ children, allowedRoles = [] }) {
     );
   }
 
-  // Redirect users who do not have permission
+  // Check user permissions
   if (
     allowedRoles.length > 0 &&
     !allowedRoles.includes(user.role)

@@ -1,28 +1,43 @@
 
-import React, { useEffect, useState } from 'react';
-import axios from 'axios';
-import './Profile.css';
-import API_URL from '../config';
+import React, { useEffect, useState } from "react";
+import axios from "axios";
+import { useAuth } from "../contexts/AuthContext";
+import "./Profile.css";
+import API_URL from "../config";
 
-const DEFAULT_IMAGE = '/default-profile.png';
+const DEFAULT_IMAGE = "/default-profile.png";
 
 export default function Profile() {
+  const { token, user, setUser } = useAuth();
+
   const [profile, setProfile] = useState(null);
   const [editMode, setEditMode] = useState(false);
   const [form, setForm] = useState({});
   const [imageFile, setImageFile] = useState(null);
-  const [msg, setMsg] = useState('');
+  const [msg, setMsg] = useState("");
   const [profileImage, setProfileImage] = useState(DEFAULT_IMAGE);
 
-  // Fetch current profile using HttpOnly cookie
+  const authConfig = {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  };
+
+  // Fetch current profile using JWT Bearer token
   useEffect(() => {
     let cancelled = false;
 
+    if (!token) {
+      setMsg("Please log in again.");
+      return;
+    }
+
     const fetchProfile = async () => {
       try {
-        const res = await axios.get(`${API_URL}/api/users/me`, {
-          withCredentials: true,
-        });
+        const res = await axios.get(
+          `${API_URL}/api/users/me`,
+          authConfig
+        );
 
         if (!cancelled) {
           setProfile(res.data);
@@ -32,7 +47,7 @@ export default function Profile() {
         if (!cancelled) {
           setMsg(
             err.response?.data?.message ||
-            'Failed to load profile. Please log in again.'
+            "Failed to load profile. Please log in again."
           );
         }
       }
@@ -43,7 +58,7 @@ export default function Profile() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [token]);
 
   // Load profile image
   useEffect(() => {
@@ -59,30 +74,29 @@ export default function Profile() {
       try {
         let response;
 
-        if (profile.image.startsWith('/uploads/')) {
-          response = await axios.get(
-            `${API_URL}${profile.image}`,
-            {
-              responseType: 'blob',
-              withCredentials: true,
-            }
-          );
-        } else if (/^[a-fA-F0-9]{24}$/.test(profile.image)) {
-          response = await axios.get(
-            `${API_URL}/api/profile-images/private/${profile.image}`,
-            {
-              responseType: 'blob',
-              withCredentials: true,
-            }
-          );
+        if (
+          profile.image.startsWith("/uploads/") ||
+          /^[a-fA-F0-9]{24}$/.test(profile.image) ||
+          !profile.image.startsWith("http")
+        ) {
+          let imageUrl;
+
+          if (profile.image.startsWith("/uploads/")) {
+            imageUrl = `${API_URL}${profile.image}`;
+          } else if (/^[a-fA-F0-9]{24}$/.test(profile.image)) {
+            imageUrl = `${API_URL}/api/profile-images/private/${profile.image}`;
+          } else {
+            imageUrl = `${API_URL}/uploads/${encodeURIComponent(profile.image)}`;
+          }
+
+          response = await axios.get(imageUrl, {
+            ...authConfig,
+            responseType: "blob",
+          });
         } else {
-          response = await axios.get(
-            `${API_URL}/uploads/${encodeURIComponent(profile.image)}`,
-            {
-              responseType: 'blob',
-              withCredentials: true,
-            }
-          );
+          response = await axios.get(profile.image, {
+            responseType: "blob",
+          });
         }
 
         if (cancelled) return;
@@ -91,8 +105,8 @@ export default function Profile() {
         setProfileImage(objectUrl);
       } catch (error) {
         console.error(
-          'Profile image loading failed:',
-          error.message
+          "Profile image loading failed:",
+          error.response?.data || error.message
         );
 
         if (!cancelled) {
@@ -110,7 +124,7 @@ export default function Profile() {
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [profile?.image]);
+  }, [profile?.image, token]);
 
   const handleChange = (e) => {
     setForm({
@@ -123,46 +137,58 @@ export default function Profile() {
     setImageFile(e.target.files[0] || null);
   };
 
-  // Update profile using HttpOnly cookie
+  // Update profile using JWT Bearer token
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setMsg('');
+    setMsg("");
+
+    if (!token) {
+      setMsg("Please log in again.");
+      return;
+    }
 
     const data = new FormData();
 
     Object.keys(form).forEach((key) => {
       if (Array.isArray(form[key])) {
-        data.append(key, form[key].join(','));
-      } else if (form[key] !== undefined && form[key] !== null) {
+        data.append(key, form[key].join(","));
+      } else if (
+        form[key] !== undefined &&
+        form[key] !== null
+      ) {
         data.append(key, form[key]);
       }
     });
 
     if (imageFile) {
-      data.append('image', imageFile);
+      data.append("image", imageFile);
     }
 
     try {
       const res = await axios.put(
         `${API_URL}/api/users/me`,
         data,
-        {
-          withCredentials: true,
-        }
+        authConfig
       );
 
       setProfile(res.data);
       setForm(res.data);
       setImageFile(null);
       setEditMode(false);
-      setMsg('Profile updated successfully!');
+      setMsg("Profile updated successfully!");
+
+      if (setUser) {
+        setUser(res.data);
+      }
     } catch (err) {
-      setMsg(err.response?.data?.message || 'Update failed');
+      setMsg(
+        err.response?.data?.message || "Update failed"
+      );
     }
   };
 
   if (!profile) {
-    return <p>{msg || 'Loading...'}</p>;
+    return <p>{msg || "Loading..."}</p>;
   }
 
   return (
@@ -185,35 +211,35 @@ export default function Profile() {
           <p><strong>Email:</strong> {profile.email}</p>
           <p><strong>Role:</strong> {profile.role}</p>
 
-          {profile.role === 'doctor' && (
+          {profile.role === "doctor" && (
             <>
-              <p><strong>Specialization:</strong> {profile.specialization || 'N/A'}</p>
-              <p><strong>Experience:</strong> {profile.experience || 'N/A'}</p>
-              <p><strong>Availability:</strong> {profile.availability?.join(', ') || 'N/A'}</p>
+              <p><strong>Specialization:</strong> {profile.specialization || "N/A"}</p>
+              <p><strong>Experience:</strong> {profile.experience || "N/A"}</p>
+              <p><strong>Availability:</strong> {profile.availability?.join(", ") || "N/A"}</p>
               <p><strong>Patients Served:</strong> {profile.patientsServed || 0}</p>
-              <p><strong>Rating:</strong> {profile.rating || 'N/A'}</p>
-              <p><strong>Location:</strong> {profile.location || 'N/A'}</p>
-              <p><strong>Contact:</strong> {profile.contact || 'N/A'}</p>
+              <p><strong>Rating:</strong> {profile.rating || "N/A"}</p>
+              <p><strong>Location:</strong> {profile.location || "N/A"}</p>
+              <p><strong>Contact:</strong> {profile.contact || "N/A"}</p>
             </>
           )}
 
-          {profile.role === 'patient' && (
+          {profile.role === "patient" && (
             <>
-              <p><strong>Age:</strong> {profile.age || 'N/A'}</p>
-              <p><strong>Medical History:</strong> {profile.medicalHistory?.join(', ') || 'N/A'}</p>
-              <p><strong>Location:</strong> {profile.location || 'N/A'}</p>
-              <p><strong>Contact:</strong> {profile.contact || 'N/A'}</p>
+              <p><strong>Age:</strong> {profile.age || "N/A"}</p>
+              <p><strong>Medical History:</strong> {profile.medicalHistory?.join(", ") || "N/A"}</p>
+              <p><strong>Location:</strong> {profile.location || "N/A"}</p>
+              <p><strong>Contact:</strong> {profile.contact || "N/A"}</p>
             </>
           )}
 
-          {profile.role === 'pharmacist' && (
+          {profile.role === "pharmacist" && (
             <>
-              <p><strong>Pharmacy Name:</strong> {profile.pharmacyName || 'N/A'}</p>
-              <p><strong>License Number:</strong> {profile.licenseNumber || 'N/A'}</p>
-              <p><strong>Address:</strong> {profile.address || 'N/A'}</p>
-              <p><strong>Location:</strong> {profile.location || 'N/A'}</p>
-              <p><strong>Available Medicines:</strong> {profile.medicines?.join(', ') || 'N/A'}</p>
-              <p><strong>Availability:</strong> {profile.availability?.join(', ') || 'N/A'}</p>
+              <p><strong>Pharmacy Name:</strong> {profile.pharmacyName || "N/A"}</p>
+              <p><strong>License Number:</strong> {profile.licenseNumber || "N/A"}</p>
+              <p><strong>Address:</strong> {profile.address || "N/A"}</p>
+              <p><strong>Location:</strong> {profile.location || "N/A"}</p>
+              <p><strong>Available Medicines:</strong> {profile.medicines?.join(", ") || "N/A"}</p>
+              <p><strong>Availability:</strong> {profile.availability?.join(", ") || "N/A"}</p>
             </>
           )}
 
@@ -228,7 +254,7 @@ export default function Profile() {
         <form className="profile-form" onSubmit={handleSubmit}>
           <input
             name="name"
-            value={form.name || ''}
+            value={form.name || ""}
             onChange={handleChange}
             placeholder="Name"
             required
@@ -236,7 +262,7 @@ export default function Profile() {
 
           <input
             name="email"
-            value={form.email || ''}
+            value={form.email || ""}
             onChange={handleChange}
             placeholder="Email"
             type="email"
@@ -249,18 +275,18 @@ export default function Profile() {
             onChange={handleImageChange}
           />
 
-          {profile.role === 'doctor' && (
+          {profile.role === "doctor" && (
             <>
               <input
                 name="specialization"
-                value={form.specialization || ''}
+                value={form.specialization || ""}
                 onChange={handleChange}
                 placeholder="Specialization"
               />
 
               <input
                 name="experience"
-                value={form.experience || ''}
+                value={form.experience || ""}
                 onChange={handleChange}
                 type="number"
                 placeholder="Experience"
@@ -268,11 +294,11 @@ export default function Profile() {
 
               <input
                 name="availability"
-                value={form.availability?.join(', ') || ''}
+                value={form.availability?.join(", ") || ""}
                 onChange={(e) =>
                   setForm({
                     ...form,
-                    availability: e.target.value.split(',').map(s => s.trim()).filter(Boolean),
+                    availability: e.target.value.split(",").map(s => s.trim()).filter(Boolean),
                   })
                 }
                 placeholder="Availability (comma separated)"
@@ -280,21 +306,21 @@ export default function Profile() {
 
               <input
                 name="location"
-                value={form.location || ''}
+                value={form.location || ""}
                 onChange={handleChange}
                 placeholder="Location"
               />
 
               <input
                 name="contact"
-                value={form.contact || ''}
+                value={form.contact || ""}
                 onChange={handleChange}
                 placeholder="Contact"
               />
 
               <input
                 name="patientsServed"
-                value={form.patientsServed || ''}
+                value={form.patientsServed || ""}
                 onChange={handleChange}
                 type="number"
                 placeholder="Patients Served"
@@ -302,7 +328,7 @@ export default function Profile() {
 
               <input
                 name="rating"
-                value={form.rating || ''}
+                value={form.rating || ""}
                 onChange={handleChange}
                 type="number"
                 placeholder="Rating"
@@ -310,11 +336,11 @@ export default function Profile() {
             </>
           )}
 
-          {profile.role === 'patient' && (
+          {profile.role === "patient" && (
             <>
               <input
                 name="age"
-                value={form.age || ''}
+                value={form.age || ""}
                 onChange={handleChange}
                 type="number"
                 placeholder="Age"
@@ -322,11 +348,11 @@ export default function Profile() {
 
               <textarea
                 name="medicalHistory"
-                value={form.medicalHistory?.join(', ') || ''}
+                value={form.medicalHistory?.join(", ") || ""}
                 onChange={(e) =>
                   setForm({
                     ...form,
-                    medicalHistory: e.target.value.split(',').map(s => s.trim()).filter(Boolean),
+                    medicalHistory: e.target.value.split(",").map(s => s.trim()).filter(Boolean),
                   })
                 }
                 placeholder="Medical History (comma separated)"
@@ -334,57 +360,57 @@ export default function Profile() {
 
               <input
                 name="location"
-                value={form.location || ''}
+                value={form.location || ""}
                 onChange={handleChange}
                 placeholder="Location"
               />
 
               <input
                 name="contact"
-                value={form.contact || ''}
+                value={form.contact || ""}
                 onChange={handleChange}
                 placeholder="Contact"
               />
             </>
           )}
 
-          {profile.role === 'pharmacist' && (
+          {profile.role === "pharmacist" && (
             <>
               <input
                 name="pharmacyName"
-                value={form.pharmacyName || ''}
+                value={form.pharmacyName || ""}
                 onChange={handleChange}
                 placeholder="Pharmacy Name"
               />
 
               <input
                 name="licenseNumber"
-                value={form.licenseNumber || ''}
+                value={form.licenseNumber || ""}
                 onChange={handleChange}
                 placeholder="License Number"
               />
 
               <input
                 name="address"
-                value={form.address || ''}
+                value={form.address || ""}
                 onChange={handleChange}
                 placeholder="Address"
               />
 
               <input
                 name="location"
-                value={form.location || ''}
+                value={form.location || ""}
                 onChange={handleChange}
                 placeholder="Location"
               />
 
               <textarea
                 name="medicines"
-                value={form.medicines?.join(', ') || ''}
+                value={form.medicines?.join(", ") || ""}
                 onChange={(e) =>
                   setForm({
                     ...form,
-                    medicines: e.target.value.split(',').map(s => s.trim()).filter(Boolean),
+                    medicines: e.target.value.split(",").map(s => s.trim()).filter(Boolean),
                   })
                 }
                 placeholder="Available Medicines (comma separated)"
@@ -392,11 +418,11 @@ export default function Profile() {
 
               <input
                 name="availability"
-                value={form.availability?.join(', ') || ''}
+                value={form.availability?.join(", ") || ""}
                 onChange={(e) =>
                   setForm({
                     ...form,
-                    availability: e.target.value.split(',').map(s => s.trim()).filter(Boolean),
+                    availability: e.target.value.split(",").map(s => s.trim()).filter(Boolean),
                   })
                 }
                 placeholder="Availability (comma separated)"
@@ -421,7 +447,7 @@ export default function Profile() {
           </button>
 
           {msg && (
-            <p className={`msg ${msg.includes('success') ? 'success' : 'error'}`}>
+            <p className={`msg ${msg.includes("success") ? "success" : "error"}`}>
               {msg}
             </p>
           )}
@@ -429,7 +455,7 @@ export default function Profile() {
       )}
 
       {!editMode && msg && (
-        <p className={`msg ${msg.includes('success') ? 'success' : 'error'}`}>
+        <p className={`msg ${msg.includes("success") ? "success" : "error"}`}>
           {msg}
         </p>
       )}

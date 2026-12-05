@@ -32,21 +32,11 @@ export default function App() {
       <Routes>
         {/* Public Routes */}
         <Route path="/login" element={<Login />} />
-
-        {/* Public registration is disabled */}
         <Route path="/signup" element={<Signup />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
 
-        <Route
-          path="/forgot-password"
-          element={<ForgotPassword />}
-        />
-
-        <Route
-          path="/reset-password"
-          element={<ResetPassword />}
-        />
-
-        {/* Common Routes - All authenticated users */}
+        {/* All Authenticated Users */}
         <Route
           path="/"
           element={
@@ -83,11 +73,10 @@ export default function App() {
           }
         />
 
-        {/* Patient Routes */}
         <Route
           path="/book-appointment/:doctorId"
           element={
-            <PrivateRoute allowedRoles={["patient"]}>
+            <PrivateRoute>
               <BookAppointment />
             </PrivateRoute>
           }
@@ -96,27 +85,25 @@ export default function App() {
         <Route
           path="/my-appointments"
           element={
-            <PrivateRoute allowedRoles={["patient"]}>
+            <PrivateRoute>
               <MyAppointments />
             </PrivateRoute>
           }
         />
 
-        {/* Doctor Routes */}
         <Route
           path="/doctor/appointments"
           element={
-            <PrivateRoute allowedRoles={["doctor"]}>
+            <PrivateRoute>
               <DoctorAppointments />
             </PrivateRoute>
           }
         />
 
-        {/* Admin and Doctor Routes */}
         <Route
           path="/patients"
           element={
-            <PrivateRoute allowedRoles={["admin", "doctor"]}>
+            <PrivateRoute>
               <Patients />
             </PrivateRoute>
           }
@@ -125,17 +112,16 @@ export default function App() {
         <Route
           path="/patients/:id"
           element={
-            <PrivateRoute allowedRoles={["admin", "doctor"]}>
+            <PrivateRoute>
               <PatientDetails />
             </PrivateRoute>
           }
         />
 
-        {/* Admin and Pharmacist Routes */}
         <Route
           path="/pharmacists"
           element={
-            <PrivateRoute allowedRoles={["admin", "pharmacist"]}>
+            <PrivateRoute>
               <Pharmacists />
             </PrivateRoute>
           }
@@ -144,25 +130,22 @@ export default function App() {
         <Route
           path="/pharmacists/:userId"
           element={
-            <PrivateRoute allowedRoles={["admin", "pharmacist"]}>
+            <PrivateRoute>
               <PharmacistsDetails />
             </PrivateRoute>
           }
         />
 
-        {/* Medicine Search */}
         <Route
           path="/search-medicine"
           element={
-            <PrivateRoute
-              allowedRoles={["admin", "pharmacist", "patient"]}
-            >
+            <PrivateRoute>
               <MedicineSearch />
             </PrivateRoute>
           }
         />
 
-        {/* Admin Only */}
+        {/* Admin Panel - Admin Only */}
         <Route
           path="/admin"
           element={
@@ -172,7 +155,7 @@ export default function App() {
           }
         />
 
-        {/* Unknown routes */}
+        {/* Unknown Routes */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

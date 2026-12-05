@@ -10,38 +10,26 @@ const auth = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
 
-    // Read token from HttpOnly cookie first.
-    // Bearer token is retained for backward compatibility.
-    const cookieToken = req.cookies?.token;
-
+    // Read JWT only from Authorization: Bearer <token>
     const bearerToken =
       authHeader?.startsWith("Bearer ")
-        ? authHeader.split(" ")[1]
+        ? authHeader.slice(7).trim()
         : null;
 
-    const token = cookieToken || bearerToken;
-
-    // Safe authentication diagnostics.
-    // Never log actual cookie or JWT values.
     console.log("AUTH DEBUG:", {
       method: req.method,
       path: req.originalUrl,
-      origin: req.headers.origin || null,
-      hasCookies: Boolean(req.headers.cookie),
-      hasTokenCookie: Boolean(cookieToken),
       hasAuthorization: Boolean(authHeader),
       hasBearerToken: Boolean(bearerToken),
     });
 
-    // Reject requests without authentication.
-    if (!token) {
+    if (!bearerToken) {
       return res.status(401).json({
         success: false,
         message: "Authentication required. Please log in.",
       });
     }
 
-    // Verify JWT configuration.
     if (!process.env.JWT_SECRET) {
       console.error("AUTH ERROR: JWT_SECRET is missing.");
 
@@ -53,7 +41,7 @@ const auth = async (req, res, next) => {
 
     // Verify JWT.
     const decoded = jwt.verify(
-      token,
+      bearerToken,
       process.env.JWT_SECRET
     );
 
@@ -64,7 +52,7 @@ const auth = async (req, res, next) => {
       });
     }
 
-    // Find authenticated user in MongoDB.
+    // Find user in MongoDB.
     const user = await User.findById(decoded.id).select("-password");
 
     if (!user) {
@@ -90,7 +78,6 @@ const auth = async (req, res, next) => {
       });
     }
 
-    // Attach authenticated user to request.
     req.user = user;
 
     next();

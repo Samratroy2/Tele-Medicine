@@ -7,7 +7,7 @@ import "./MyAppointments.css";
 import API_URL from "../config";
 
 const MyAppointments = () => {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
 
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -15,19 +15,32 @@ const MyAppointments = () => {
 
   useEffect(() => {
     const fetchAppointments = async () => {
-      if (!user?.userId) {
+      if (!user?.userId || !token) {
+        setAppointments([]);
         setLoading(false);
         return;
       }
 
       try {
+        setLoading(true);
+        setError("");
+
         const res = await axios.get(
-          `${API_URL}/api/appointments/patient/${user.userId}`
+          `${API_URL}/api/appointments/patient/${user.userId}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
         );
 
         setAppointments(res.data || []);
       } catch (err) {
-        console.error(err);
+        console.error(
+          "Fetch patient appointments error:",
+          err.response?.data || err.message
+        );
+
         setError(
           err.response?.data?.message ||
           "Failed to fetch appointments."
@@ -38,20 +51,28 @@ const MyAppointments = () => {
     };
 
     fetchAppointments();
-  }, [user?.userId]);
+  }, [user?.userId, token]);
 
   const downloadPrescription = async (appointmentId) => {
     try {
       const res = await axios.get(
         `${API_URL}/api/appointments/${appointmentId}/prescription`,
-        { responseType: "blob" }
+        {
+          responseType: "blob",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
       );
 
       const mimeType = res.headers["content-type"] || "";
+
       const extension = mimeType.includes("pdf")
         ? "pdf"
         : mimeType.includes("png")
         ? "png"
+        : mimeType.includes("webp")
+        ? "webp"
         : "jpg";
 
       const blobUrl = window.URL.createObjectURL(res.data);
@@ -68,11 +89,12 @@ const MyAppointments = () => {
         window.URL.revokeObjectURL(blobUrl);
       }, 1000);
     } catch (err) {
-      console.error(err);
-      alert(
-        err.response?.data?.message ||
-        "Unable to download prescription."
+      console.error(
+        "Prescription download error:",
+        err.response?.data || err.message
       );
+
+      alert("Unable to download prescription. Please try again.");
     }
   };
 

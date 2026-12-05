@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from "react";
 import axios from "axios";
+import { useAuth } from "../contexts/AuthContext";
 import "./AdminPanel.css";
 import API_URL from "../config";
 
@@ -11,8 +12,7 @@ const PROTECTED_DEMO_IDS = [
   "demo_pharmacist",
 ];
 
-// Handles GridFS, legacy uploads and external profile images
-function AdminProfileImage({ image, name }) {
+function AdminProfileImage({ image, name, token }) {
   const [imageUrl, setImageUrl] = useState(null);
 
   useEffect(() => {
@@ -26,13 +26,19 @@ function AdminProfileImage({ image, name }) {
       }
 
       try {
-        // GridFS image using HttpOnly cookie
         if (/^[a-fA-F0-9]{24}$/.test(image)) {
+          if (!token) {
+            setImageUrl(null);
+            return;
+          }
+
           const response = await axios.get(
             `${API_URL}/api/profile-images/private/${image}`,
             {
               responseType: "blob",
-              withCredentials: true,
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
             }
           );
 
@@ -47,7 +53,6 @@ function AdminProfileImage({ image, name }) {
           return;
         }
 
-        // Legacy or external image
         let url;
 
         if (image.startsWith("http")) {
@@ -64,7 +69,7 @@ function AdminProfileImage({ image, name }) {
       } catch (error) {
         console.error(
           "Admin profile image error:",
-          error.message
+          error.response?.data || error.message
         );
 
         if (!cancelled) {
@@ -82,7 +87,7 @@ function AdminProfileImage({ image, name }) {
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [image]);
+  }, [image, token]);
 
   if (!imageUrl) return "N/A";
 
@@ -96,6 +101,8 @@ function AdminProfileImage({ image, name }) {
 }
 
 export default function AdminPanel() {
+  const { token } = useAuth();
+
   const [users, setUsers] = useState([]);
   const [pendingUsers, setPendingUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -103,11 +110,17 @@ export default function AdminPanel() {
   const [error, setError] = useState("");
   const [actionLoading, setActionLoading] = useState("");
 
+  const authConfig = {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  };
+
   // Fetch all users
   const fetchUsers = async () => {
     const response = await axios.get(
       `${API_URL}/api/admin/users`,
-      { withCredentials: true }
+      authConfig
     );
 
     setUsers(Array.isArray(response.data) ? response.data : []);
@@ -117,7 +130,7 @@ export default function AdminPanel() {
   const fetchPendingUsers = async () => {
     const response = await axios.get(
       `${API_URL}/api/admin/pending-approvals`,
-      { withCredentials: true }
+      authConfig
     );
 
     setPendingUsers(
@@ -129,6 +142,13 @@ export default function AdminPanel() {
 
   useEffect(() => {
     let cancelled = false;
+
+    if (!token) {
+      setError("Please log in again as an administrator.");
+      setLoading(false);
+      setPendingLoading(false);
+      return;
+    }
 
     const loadData = async () => {
       try {
@@ -167,7 +187,7 @@ export default function AdminPanel() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [token]);
 
   // Approve or reject a registration
   const handleApproval = async (user, action) => {
@@ -186,7 +206,7 @@ export default function AdminPanel() {
       await axios.patch(
         `${API_URL}/api/admin/${action}/${encodeURIComponent(user.userId)}`,
         {},
-        { withCredentials: true }
+        authConfig
       );
 
       alert(
@@ -220,7 +240,7 @@ export default function AdminPanel() {
     try {
       await axios.delete(
         `${API_URL}/api/admin/users/${encodeURIComponent(userId)}`,
-        { withCredentials: true }
+        authConfig
       );
 
       setUsers((previousUsers) =>
@@ -299,6 +319,7 @@ export default function AdminPanel() {
                       <AdminProfileImage
                         image={user.image}
                         name={user.name}
+                        token={token}
                       />
                     </td>
 
@@ -306,9 +327,7 @@ export default function AdminPanel() {
 
                     <td>
                       <button
-                        disabled={
-                          actionLoading === user.userId
-                        }
+                        disabled={actionLoading === user.userId}
                         onClick={() =>
                           handleApproval(user, "approve")
                         }
@@ -319,9 +338,7 @@ export default function AdminPanel() {
                       </button>
 
                       <button
-                        disabled={
-                          actionLoading === user.userId
-                        }
+                        disabled={actionLoading === user.userId}
                         onClick={() =>
                           handleApproval(user, "reject")
                         }
@@ -378,6 +395,7 @@ export default function AdminPanel() {
                         <AdminProfileImage
                           image={user.image}
                           name={user.name}
+                          token={token}
                         />
                       </td>
 

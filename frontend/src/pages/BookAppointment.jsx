@@ -6,6 +6,7 @@ import { useAuth } from "../contexts/AuthContext";
 import "./BookAppointment.css";
 
 import API_URL from "../config";
+
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 const ALLOWED_TYPES = [
@@ -15,7 +16,7 @@ const ALLOWED_TYPES = [
 ];
 
 const BookAppointment = () => {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const { doctorId } = useParams();
 
   const [doctor, setDoctor] = useState(null);
@@ -71,6 +72,11 @@ const BookAppointment = () => {
   const handleBook = async () => {
     if (!doctor || submitting) return;
 
+    if (!token) {
+      setMessage("Please log in again before booking.");
+      return;
+    }
+
     if (!doctor.canBook) {
       setMessage(
         "This doctor profile is available for browsing only. Please select a demo doctor account to book."
@@ -105,7 +111,12 @@ const BookAppointment = () => {
 
       const res = await axios.post(
         `${API_URL}/api/appointments`,
-        formData
+        formData,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
       );
 
       setMessage(
@@ -117,7 +128,6 @@ const BookAppointment = () => {
       setDate("");
       setTime("");
 
-      // Reset the actual file input.
       const fileInput = document.getElementById(
         "prescriptionFile"
       );
@@ -126,7 +136,10 @@ const BookAppointment = () => {
         fileInput.value = "";
       }
     } catch (err) {
-      console.error("Booking error:", err);
+      console.error(
+        "Booking error:",
+        err.response?.data || err.message
+      );
 
       setMessage(
         err.response?.data?.message ||
@@ -211,7 +224,9 @@ const BookAppointment = () => {
       )}
 
       <p>
-        <strong>For Demonstration Only — Not for Real Medical Use.</strong>
+        <strong>
+          For Demonstration Only — Not for Real Medical Use.
+        </strong>
       </p>
     </div>
   );
