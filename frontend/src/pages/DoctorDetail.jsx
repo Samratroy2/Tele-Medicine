@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import './DoctorDetail.css';
+import API_URL from "../config";
 
 export default function DoctorDetail() {
   const { id } = useParams(); // doctor userId from route
@@ -17,20 +18,20 @@ export default function DoctorDetail() {
   useEffect(() => {
     const fetchDoctor = async () => {
       try {
-        const res = await axios.get(`http://localhost:5000/api/doctors/${id}`);
+        const res = await axios.get(`${API_URL}/api/doctors/${id}`);
         setDoctor(res.data);
 
         const url = res.data.image
           ? res.data.image.startsWith('http')
             ? res.data.image
-            : `http://localhost:5000${res.data.image.startsWith('/') ? res.data.image : '/' + res.data.image}`
-          : 'http://localhost:5000/uploads/default-doctor.png';
+            : `${API_URL}${res.data.image.startsWith('/') ? res.data.image : '/' + res.data.image}`
+          : '${API_URL}/uploads/default-doctor.png';
 
         // Preload image
         const img = new Image();
         img.src = url;
         img.onload = () => setImgSrc(url);
-        img.onerror = () => setImgSrc('http://localhost:5000/uploads/default-doctor.png');
+        img.onerror = () => setImgSrc('${API_URL}/uploads/default-doctor.png');
       } catch (err) {
         console.error(err);
         setError('Failed to load doctor details');

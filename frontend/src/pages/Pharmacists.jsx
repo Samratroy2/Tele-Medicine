@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import PharmacistCard from '../components/PharmacistCard';
 import './Pharmacists.css';
+import API_URL from '../config';
 
 export default function Pharmacists() {
   const [pharmacists, setPharmacists] = useState([]);
@@ -11,7 +12,7 @@ export default function Pharmacists() {
   useEffect(() => {
     const fetchPharmacists = async () => {
       try {
-        const res = await axios.get('http://localhost:5000/api/pharmacists');
+        const res = await axios.get('${API_URL}/api/pharmacists');
         if (Array.isArray(res.data)) {
           setPharmacists(res.data);
         } else {

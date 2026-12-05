@@ -1,140 +1,279 @@
-// frontend/src/contexts/AuthContext.js
-import { createContext, useContext, useEffect, useState } from "react";
+
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+
 import axios from "axios";
+import API_URL from "../config";
 
 const AuthContext = createContext();
 
+// Automatically include HttpOnly cookies in API requests.
+axios.defaults.withCredentials = true;
+
+// Remove old authentication data saved by the previous version.
+const clearLegacyStorage = () => {
+  localStorage.removeItem("user");
+  localStorage.removeItem("token");
+
+  delete axios.defaults.headers.common["Authorization"];
+};
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Load user + token from localStorage on app start
-  useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    const storedToken = localStorage.getItem("token");
-
-    if (storedUser && storedToken) {
-      setUser(JSON.parse(storedUser));
-      setToken(storedToken);
-      axios.defaults.headers.common["Authorization"] = `Bearer ${storedToken}`;
-    }
-    setLoading(false);
-  }, []);
-
-  // Utility: Extract error message
-  const getErrorMessage = (err, fallback = "Something went wrong") => {
+  // COMMON ERROR MESSAGE HANDLER
+  const getErrorMessage = (
+    err,
+    fallback = "Something went wrong"
+  ) => {
     return (
       err?.response?.data?.message ||
       err?.message ||
-      err?.toString() ||
       fallback
     );
   };
 
-  // ================= LOGIN =================
+  // FETCH CURRENT USER USING HTTPONLY COOKIE
+  const fetchCurrentUser = async () => {
+    try {
+      const res = await axios.get(
+        `${API_URL}/api/users/me`
+      );
+
+      const userData = res.data?.user || res.data;
+
+      if (!userData) {
+        setUser(null);
+        return null;
+      }
+
+      setUser(userData);
+      return userData;
+    } catch (err) {
+      setUser(null);
+
+      console.error(
+        "Fetch current user error:",
+        getErrorMessage(err)
+      );
+
+      return null;
+    }
+  };
+
+  // RESTORE LOGIN SESSION
+  useEffect(() => {
+    let active = true;
+
+    const restoreSession = async () => {
+      clearLegacyStorage();
+
+      try {
+        const res = await axios.get(
+          `${API_URL}/api/users/me`
+        );
+
+        if (active) {
+          const userData = res.data?.user || res.data;
+          setUser(userData || null);
+        }
+      } catch (err) {
+        if (active) {
+          setUser(null);
+        }
+
+        // A 401 simply means there is no active login session.
+        if (err.response?.status !== 401) {
+          console.error(
+            "Unable to restore login session:",
+            getErrorMessage(err)
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    restoreSession();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // LOGIN
   const login = async (email, password) => {
     try {
-      const res = await axios.post("http://localhost:5000/api/auth/login", {
-        email,
-        password,
-      });
+      const res = await axios.post(
+        `${API_URL}/api/auth/login`,
+        {
+          email: email.trim().toLowerCase(),
+          password,
+        }
+      );
 
-      const { user: userData, token: newToken } = res.data;
+      const userData = res.data?.user;
 
-      localStorage.setItem("user", JSON.stringify(userData));
-      localStorage.setItem("token", newToken);
+      if (!userData) {
+        throw new Error("Invalid login response from server");
+      }
 
+      // The backend sets the HttpOnly cookie.
+      // No JWT is stored in JavaScript or localStorage.
       setUser(userData);
-      setToken(newToken);
 
-      axios.defaults.headers.common["Authorization"] = `Bearer ${newToken}`;
-
-      return { success: true, user: userData };
+      return {
+        success: true,
+        user: userData,
+      };
     } catch (err) {
-      return { success: false, message: getErrorMessage(err, "Login failed") };
+      return {
+        success: false,
+        message: getErrorMessage(err, "Login failed"),
+        status: err?.response?.data?.status,
+      };
     }
   };
 
-  // ================= SIGNUP =================
-  const signup = async ({ name, email, password, role, userId, gender }) => {
+  // SIGNUP
+  const signup = async ({
+    name,
+    email,
+    password,
+    gender,
+    role,
+  }) => {
     try {
-      const res = await axios.post("http://localhost:5000/api/auth/signup", {
-        name,
-        email,
-        password,
-        role,
-        userId,
-        gender, // ✅ added gender to match backend requirement
-      });
+      const res = await axios.post(
+        `${API_URL}/api/auth/signup`,
+        {
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+          gender,
+          role,
+        }
+      );
 
-      const { user: userData, token: newToken } = res.data;
+      const {
+        user: userData,
+        status,
+        message,
+      } = res.data;
 
-      localStorage.setItem("user", JSON.stringify(userData));
-      localStorage.setItem("token", newToken);
+      if (!userData) {
+        throw new Error("Invalid signup response from server");
+      }
 
-      setUser(userData);
-      setToken(newToken);
+      const accountStatus = status || userData.status;
 
-      axios.defaults.headers.common["Authorization"] = `Bearer ${newToken}`;
+      // Patients are automatically approved and logged in.
+      // Doctors and pharmacists remain pending until admin approval.
+      const isApprovedPatient =
+        userData.role === "patient" &&
+        accountStatus === "approved";
 
-      return { success: true, user: userData };
+      if (isApprovedPatient) {
+        setUser(userData);
+      }
+
+      return {
+        success: true,
+        user: userData,
+        status: accountStatus,
+        message:
+          message ||
+          (isApprovedPatient
+            ? "Patient account created successfully."
+            : "Registration submitted. Awaiting admin approval."),
+        pending: !isApprovedPatient,
+      };
     } catch (err) {
-      return { success: false, message: getErrorMessage(err, "Signup failed") };
+      return {
+        success: false,
+        message: getErrorMessage(err, "Signup failed"),
+        status: err?.response?.data?.status,
+      };
     }
   };
 
-  // ================= LOGOUT =================
-  const logout = () => {
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
-    setUser(null);
-    setToken(null);
-    delete axios.defaults.headers.common["Authorization"];
-  };
-
-  // ================= FETCH CURRENT USER =================
-  const fetchCurrentUser = async () => {
-    if (!token) return;
+  // LOGOUT
+  const logout = async () => {
     try {
-      const res = await axios.get("http://localhost:5000/api/users/me", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setUser(res.data);
-      localStorage.setItem("user", JSON.stringify(res.data));
+      await axios.post(
+        `${API_URL}/api/auth/logout`
+      );
     } catch (err) {
-      console.error("Fetch current user error:", getErrorMessage(err));
-      logout();
+      console.error(
+        "Logout request error:",
+        getErrorMessage(err)
+      );
+    } finally {
+      setUser(null);
+      clearLegacyStorage();
     }
   };
 
-  // ================= FORGOT PASSWORD (SEND OTP) =================
+  // FORGOT PASSWORD
   const sendForgotPassword = async (email) => {
     try {
       const res = await axios.post(
-        "http://localhost:5000/api/auth/forgot-password",
-        { email }
+        `${API_URL}/api/auth/forgot-password`,
+        {
+          email: email.trim().toLowerCase(),
+        }
       );
-      return { success: true, message: res.data.message };
+
+      return {
+        success: true,
+        message: res.data.message,
+      };
     } catch (err) {
-      return { success: false, message: getErrorMessage(err, "Failed to send OTP") };
+      return {
+        success: false,
+        message: getErrorMessage(
+          err,
+          "Failed to send OTP"
+        ),
+      };
     }
   };
 
-  // ================= RESET PASSWORD =================
-  const resetPassword = async (email, otp, newPassword) => {
+  // RESET PASSWORD
+  const resetPassword = async (
+    email,
+    otp,
+    newPassword
+  ) => {
     try {
       const res = await axios.post(
-        "http://localhost:5000/api/auth/reset-password",
+        `${API_URL}/api/auth/reset-password`,
         {
-          email: email.trim(),
+          email: email.trim().toLowerCase(),
           otp: otp.toString().trim(),
           newPassword,
         }
       );
-      return { success: true, message: res.data.message };
+
+      return {
+        success: true,
+        message: res.data.message,
+      };
     } catch (err) {
-      return { success: false, message: getErrorMessage(err, "Failed to reset password") };
+      return {
+        success: false,
+        message: getErrorMessage(
+          err,
+          "Failed to reset password"
+        ),
+      };
     }
   };
 
@@ -142,7 +281,7 @@ export const AuthProvider = ({ children }) => {
     <AuthContext.Provider
       value={{
         user,
-        token,
+        token: null,
         loading,
         login,
         signup,

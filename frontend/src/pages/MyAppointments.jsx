@@ -4,7 +4,7 @@ import axios from "axios";
 import { useAuth } from "../contexts/AuthContext";
 import "./MyAppointments.css";
 
-const API_URL = "http://localhost:5000";
+import API_URL from "../config";
 
 const MyAppointments = () => {
   const { user } = useAuth();

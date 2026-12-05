@@ -4,7 +4,7 @@ import axios from "axios";
 import { useAuth } from "../contexts/AuthContext";
 import "./DoctorAppointments.css";
 
-const API_URL = "http://localhost:5000";
+import API_URL from "../config";
 
 const DoctorAppointments = () => {
   const { user } = useAuth();
@@ -71,41 +71,56 @@ const DoctorAppointments = () => {
     }
   };
 
-  const handlePrescriptionUpload = async (
-    appointmentId,
-    file
-  ) => {
-    if (!file) return;
+  
+const handlePrescriptionUpload = async (appointmentId, file) => {
+  if (!file) return;
 
-    const formData = new FormData();
-    formData.append("prescription", file);
+  if (file.size > 5 * 1024 * 1024) {
+    alert("File size must not exceed 5 MB.");
+    return;
+  }
 
-    try {
-      const res = await axios.post(
-        `${API_URL}/api/appointments/${appointmentId}/prescription`,
-        formData
-      );
+  const allowedTypes = [
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+  ];
 
-      setAppointments((prev) =>
-        prev.map((appointment) =>
-          appointment.id === appointmentId
-            ? {
-                ...appointment,
-                prescription: res.data.appointment.prescription,
-              }
-            : appointment
-        )
-      );
+  if (!allowedTypes.includes(file.type)) {
+    alert("Only PDF, JPG and PNG files are allowed.");
+    return;
+  }
 
-      alert("Prescription uploaded successfully!");
-    } catch (err) {
-      console.error(err);
-      alert(
-        err.response?.data?.message ||
-        "Failed to upload prescription."
-      );
-    }
-  };
+  const formData = new FormData();
+  formData.append("prescription", file);
+
+  try {
+    const res = await axios.post(
+      `${API_URL}/api/appointments/${appointmentId}/prescription`,
+      formData
+    );
+
+    setAppointments((prev) =>
+      prev.map((appointment) =>
+        appointment.id === appointmentId
+          ? {
+              ...appointment,
+              prescription: res.data.appointment.prescription,
+            }
+          : appointment
+      )
+    );
+
+    alert("Prescription uploaded successfully!");
+  } catch (err) {
+    console.error(err);
+    alert(
+      err.response?.data?.message ||
+      "Failed to upload prescription."
+    );
+  }
+};
+
 
   const downloadPrescription = async (appointmentId) => {
     try {

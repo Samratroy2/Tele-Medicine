@@ -1,43 +1,115 @@
-// frontend/src/components/PatientCard.jsx
+
 import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import axios from 'axios';
 import './PatientCard.css';
+import API_URL from "../config";
 
 export default function PatientCard({ patient }) {
-  let imageUrl = null;
+  const [imageUrl, setImageUrl] = useState(null);
 
-  // Only set imageUrl if patient.image exists
-  if (patient?.image) {
-    // If it starts with http, use as-is
-    if (patient.image.startsWith('http')) {
-      imageUrl = patient.image;
-    } 
-    // If it starts with /, append backend base URL
-    else if (patient.image.startsWith('/')) {
-      imageUrl = `http://localhost:5000${encodeURI(patient.image)}`;
-    } 
-    // If just a filename, assume it's in /uploads/
-    else {
-      imageUrl = `http://localhost:5000/uploads/${encodeURI(patient.image)}`;
-    }
-  }
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl = null;
+
+    const loadPatientImage = async () => {
+      if (!patient?.image) {
+        setImageUrl(null);
+        return;
+      }
+
+      try {
+        let url;
+
+        if (/^[a-fA-F0-9]{24}$/.test(patient.image)) {
+          // Private GridFS image using HttpOnly cookie
+          const response = await axios.get(
+            `${API_URL}/api/profile-images/private/${patient.image}`,
+            {
+              responseType: 'blob',
+              withCredentials: true,
+            }
+          );
+
+          objectUrl = URL.createObjectURL(response.data);
+
+          if (!cancelled) {
+            setImageUrl(objectUrl);
+          } else {
+            URL.revokeObjectURL(objectUrl);
+          }
+
+          return;
+        }
+
+        // Legacy and external images
+        if (patient.image.startsWith('http')) {
+          url = patient.image;
+        } else if (patient.image.startsWith('/')) {
+          url = `${API_URL}${encodeURI(patient.image)}`;
+        } else {
+          url = `${API_URL}/uploads/${encodeURIComponent(patient.image)}`;
+        }
+
+        if (!cancelled) {
+          setImageUrl(url);
+        }
+      } catch (error) {
+        console.error(
+          'Patient image loading failed:',
+          error.message
+        );
+
+        if (!cancelled) {
+          setImageUrl(null);
+        }
+      }
+    };
+
+    loadPatientImage();
+
+    return () => {
+      cancelled = true;
+
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [patient?.image]);
 
   return (
     <div className="patient-card">
-      {/* Only render img if imageUrl exists */}
       {imageUrl && (
         <img
           src={imageUrl}
           alt={patient.name || 'Patient'}
           className="patient-card-image"
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+          }}
         />
       )}
+
       <div className="patient-card-info">
-        <h2 className="patient-card-name">{patient.name || 'N/A'}</h2>
+        <h2 className="patient-card-name">
+          {patient.name || 'N/A'}
+        </h2>
+
         <p><strong>Age:</strong> {patient.age ?? 'N/A'}</p>
+
         <p><strong>Location:</strong> {patient.location || 'N/A'}</p>
+
         <p><strong>Contact:</strong> {patient.contact || 'N/A'}</p>
-        <p><strong>Medical History:</strong> {patient.medicalHistory?.join(', ') || 'N/A'}</p>
-        <Link to={`/patients/${patient.userId}`} className="patient-card-link">
+
+        <p>
+          <strong>Medical History:</strong>{' '}
+          {patient.medicalHistory?.join(', ') || 'N/A'}
+        </p>
+
+        <Link
+          to={`/patients/${patient.userId}`}
+          className="patient-card-link"
+        >
           View Profile
         </Link>
       </div>

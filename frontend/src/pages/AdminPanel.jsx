@@ -2,8 +2,7 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import "./AdminPanel.css";
-
-const API_URL = "http://localhost:5000";
+import API_URL from "../config";
 
 const PROTECTED_DEMO_IDS = [
   "demo_admin",
@@ -12,48 +11,205 @@ const PROTECTED_DEMO_IDS = [
   "demo_pharmacist",
 ];
 
-export default function AdminPanel() {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  const token = localStorage.getItem("token");
+// Handles GridFS, legacy uploads and external profile images
+function AdminProfileImage({ image, name }) {
+  const [imageUrl, setImageUrl] = useState(null);
 
   useEffect(() => {
-    const fetchUsers = async () => {
-      if (!token) {
-        setError("You are not logged in.");
-        setLoading(false);
+    let cancelled = false;
+    let objectUrl = null;
+
+    const loadImage = async () => {
+      if (!image) {
+        setImageUrl(null);
         return;
       }
 
       try {
-        const response = await axios.get(
-          `${API_URL}/api/admin/users`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
+        // GridFS image using HttpOnly cookie
+        if (/^[a-fA-F0-9]{24}$/.test(image)) {
+          const response = await axios.get(
+            `${API_URL}/api/profile-images/private/${image}`,
+            {
+              responseType: "blob",
+              withCredentials: true,
+            }
+          );
+
+          objectUrl = URL.createObjectURL(response.data);
+
+          if (!cancelled) {
+            setImageUrl(objectUrl);
+          } else {
+            URL.revokeObjectURL(objectUrl);
           }
+
+          return;
+        }
+
+        // Legacy or external image
+        let url;
+
+        if (image.startsWith("http")) {
+          url = image;
+        } else if (image.startsWith("/")) {
+          url = `${API_URL}${encodeURI(image)}`;
+        } else {
+          url = `${API_URL}/uploads/${encodeURIComponent(image)}`;
+        }
+
+        if (!cancelled) {
+          setImageUrl(url);
+        }
+      } catch (error) {
+        console.error(
+          "Admin profile image error:",
+          error.message
         );
 
-        setUsers(Array.isArray(response.data) ? response.data : []);
-      } catch (err) {
-        if (err.response?.status === 403) {
-          setError("Access denied. Administrator access required.");
-        } else {
-          setError(
-            err.response?.data?.message || "Failed to load users."
-          );
+        if (!cancelled) {
+          setImageUrl(null);
         }
-      } finally {
-        setLoading(false);
       }
     };
 
-    fetchUsers();
-  }, [token]);
+    loadImage();
 
+    return () => {
+      cancelled = true;
+
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [image]);
+
+  if (!imageUrl) return "N/A";
+
+  return (
+    <img
+      src={imageUrl}
+      alt={`${name || "User"} profile`}
+      onError={() => setImageUrl(null)}
+    />
+  );
+}
+
+export default function AdminPanel() {
+  const [users, setUsers] = useState([]);
+  const [pendingUsers, setPendingUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [pendingLoading, setPendingLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionLoading, setActionLoading] = useState("");
+
+  // Fetch all users
+  const fetchUsers = async () => {
+    const response = await axios.get(
+      `${API_URL}/api/admin/users`,
+      { withCredentials: true }
+    );
+
+    setUsers(Array.isArray(response.data) ? response.data : []);
+  };
+
+  // Fetch pending doctor and pharmacist registrations
+  const fetchPendingUsers = async () => {
+    const response = await axios.get(
+      `${API_URL}/api/admin/pending-approvals`,
+      { withCredentials: true }
+    );
+
+    setPendingUsers(
+      Array.isArray(response.data.users)
+        ? response.data.users
+        : []
+    );
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadData = async () => {
+      try {
+        await fetchUsers();
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err.response?.data?.message ||
+            "Failed to load users."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+
+      try {
+        await fetchPendingUsers();
+      } catch (err) {
+        if (!cancelled) {
+          console.error(
+            "Pending registrations error:",
+            err.response?.data || err.message
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setPendingLoading(false);
+        }
+      }
+    };
+
+    loadData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Approve or reject a registration
+  const handleApproval = async (user, action) => {
+    const actionText =
+      action === "approve" ? "approve" : "reject";
+
+    const confirmed = window.confirm(
+      `Are you sure you want to ${actionText} ${user.name}'s ${user.role} registration?`
+    );
+
+    if (!confirmed) return;
+
+    setActionLoading(user.userId);
+
+    try {
+      await axios.patch(
+        `${API_URL}/api/admin/${action}/${encodeURIComponent(user.userId)}`,
+        {},
+        { withCredentials: true }
+      );
+
+      alert(
+        action === "approve"
+          ? "Registration approved successfully."
+          : "Registration rejected successfully."
+      );
+
+      await Promise.all([
+        fetchUsers(),
+        fetchPendingUsers(),
+      ]);
+    } catch (err) {
+      alert(
+        err.response?.data?.message ||
+        `Failed to ${actionText} registration.`
+      );
+    } finally {
+      setActionLoading("");
+    }
+  };
+
+  // Delete user
   const deleteUser = async (userId) => {
     const confirmed = window.confirm(
       `Are you sure you want to delete user ${userId}?`
@@ -64,67 +220,74 @@ export default function AdminPanel() {
     try {
       await axios.delete(
         `${API_URL}/api/admin/users/${encodeURIComponent(userId)}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
+        { withCredentials: true }
       );
 
       setUsers((previousUsers) =>
-        previousUsers.filter((user) => user.userId !== userId)
+        previousUsers.filter(
+          (user) => user.userId !== userId
+        )
       );
 
       alert("User deleted successfully.");
     } catch (err) {
       alert(
-        err.response?.data?.message || "Failed to delete user."
+        err.response?.data?.message ||
+        "Failed to delete user."
       );
     }
   };
 
   if (loading) {
-    return <p className="admin-panel-loading">Loading users...</p>;
+    return (
+      <p className="admin-panel-loading">
+        Loading users...
+      </p>
+    );
   }
 
   if (error) {
-    return <p className="admin-panel-error">{error}</p>;
+    return (
+      <p className="admin-panel-error">
+        {error}
+      </p>
+    );
   }
 
   return (
     <div className="admin-panel-container">
-      <h1>Admin Panel - All Users</h1>
+      <h1>Admin Panel</h1>
 
-      <p>For Demonstration Only — Not for Real Medical Use.</p>
+      <p>
+        For Demonstration Only — Not for Real Medical Use.
+      </p>
 
-      {users.length === 0 ? (
-        <p>No users found.</p>
-      ) : (
-        <div className="table-wrapper">
-          <table className="admin-panel-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>User ID</th>
-                <th>Role</th>
-                <th>Gender</th>
-                <th>Profile Photo</th>
-                <th>Action</th>
-              </tr>
-            </thead>
+      {/* PENDING APPROVALS */}
+      <section className="admin-approval-section">
+        <h2>Pending Doctor & Pharmacist Approvals</h2>
 
-            <tbody>
-              {users.map((user) => {
-                const protectedAccount =
-                  PROTECTED_DEMO_IDS.includes(user.userId) ||
-                  user.role === "admin";
+        {pendingLoading ? (
+          <p>Loading pending registrations...</p>
+        ) : pendingUsers.length === 0 ? (
+          <p>No pending registrations.</p>
+        ) : (
+          <div className="table-wrapper">
+            <table className="admin-panel-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>User ID</th>
+                  <th>Role</th>
+                  <th>Gender</th>
+                  <th>Profile Photo</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
 
-                const imageName = user.image
-                  ? user.image.split("/").pop()
-                  : "";
-
-                return (
+              <tbody>
+                {pendingUsers.map((user) => (
                   <tr key={user.userId}>
                     <td>{user.name}</td>
                     <td>{user.email}</td>
@@ -133,34 +296,112 @@ export default function AdminPanel() {
                     <td>{user.gender || "N/A"}</td>
 
                     <td>
-                      {imageName ? (
-                        <img
-                          src={`${API_URL}/uploads/${encodeURIComponent(imageName)}`}
-                          alt="Profile"
-                        />
-                      ) : (
-                        "N/A"
-                      )}
+                      <AdminProfileImage
+                        image={user.image}
+                        name={user.name}
+                      />
                     </td>
 
+                    <td>Pending</td>
+
                     <td>
-                      {protectedAccount ? (
-                        <span>Protected</span>
-                      ) : (
-                        <button
-                          onClick={() => deleteUser(user.userId)}
-                        >
-                          Delete
-                        </button>
-                      )}
+                      <button
+                        disabled={
+                          actionLoading === user.userId
+                        }
+                        onClick={() =>
+                          handleApproval(user, "approve")
+                        }
+                      >
+                        {actionLoading === user.userId
+                          ? "Processing..."
+                          : "Approve"}
+                      </button>
+
+                      <button
+                        disabled={
+                          actionLoading === user.userId
+                        }
+                        onClick={() =>
+                          handleApproval(user, "reject")
+                        }
+                      >
+                        Reject
+                      </button>
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* ALL USERS */}
+      <section>
+        <h2>All Registered Users</h2>
+
+        {users.length === 0 ? (
+          <p>No users found.</p>
+        ) : (
+          <div className="table-wrapper">
+            <table className="admin-panel-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>User ID</th>
+                  <th>Role</th>
+                  <th>Gender</th>
+                  <th>Status</th>
+                  <th>Profile Photo</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {users.map((user) => {
+                  const protectedAccount =
+                    PROTECTED_DEMO_IDS.includes(user.userId) ||
+                    user.role === "admin";
+
+                  return (
+                    <tr key={user.userId}>
+                      <td>{user.name}</td>
+                      <td>{user.email}</td>
+                      <td>{user.userId}</td>
+                      <td>{user.role}</td>
+                      <td>{user.gender || "N/A"}</td>
+                      <td>{user.status || "N/A"}</td>
+
+                      <td>
+                        <AdminProfileImage
+                          image={user.image}
+                          name={user.name}
+                        />
+                      </td>
+
+                      <td>
+                        {protectedAccount ? (
+                          <span>Protected</span>
+                        ) : (
+                          <button
+                            onClick={() =>
+                              deleteUser(user.userId)
+                            }
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

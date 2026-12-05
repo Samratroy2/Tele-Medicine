@@ -22,6 +22,7 @@ import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import AdminPanel from "./pages/AdminPanel";
 import MedicineSearch from "./pages/MedicineSearch";
+import Signup from "./pages/Signup";
 
 export default function App() {
   return (
@@ -33,10 +34,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
 
         {/* Public registration is disabled */}
-        <Route
-          path="/signup"
-          element={<Navigate to="/login" replace />}
-        />
+        <Route path="/signup" element={<Signup />} />
 
         <Route
           path="/forgot-password"

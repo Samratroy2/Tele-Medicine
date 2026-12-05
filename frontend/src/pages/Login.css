@@ -84,3 +84,20 @@
   font-size: 0.95rem;
   color: #dc2626;
 }
+
+.create-account {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 14px;
+  color: #555;
+}
+
+.create-account-link {
+  color: #007bff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.create-account-link:hover {
+  text-decoration: underline;
+}

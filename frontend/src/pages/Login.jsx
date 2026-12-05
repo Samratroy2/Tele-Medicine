@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
@@ -55,7 +54,7 @@ export default function Login() {
 
       const user = result.user;
 
-      // Restore requested page only when appropriate.
+      // Restore requested page when appropriate.
       const requestedPath = location.state?.from?.pathname;
 
       if (requestedPath && requestedPath !== "/login") {
@@ -111,6 +110,13 @@ export default function Login() {
           <Link to="/forgot-password" className="forgot-password">
             Forgot Password?
           </Link>
+
+          <p className="create-account">
+            Don't have an account?{" "}
+            <Link to="/signup" className="create-account-link">
+              Create Account
+            </Link>
+          </p>
         </div>
 
         {msg && (

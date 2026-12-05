@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import axios from "axios";
 import PharmacistCard from "../components/PharmacistCard";
 import "./MedicineSearch.css";
+import API_URL from "../config";
 
 export default function MedicineSearch() {
   const [queryParams] = useSearchParams();
@@ -40,7 +41,7 @@ export default function MedicineSearch() {
 
     try {
       const res = await axios.get(
-        `http://localhost:5000/api/pharmacists/search/medicine?name=${encodeURIComponent(query)}`
+        `${API_URL}/api/pharmacists/search/medicine?name=${encodeURIComponent(query)}`
       );
       setResults(res.data);
     } catch (err) {

@@ -1,11 +1,14 @@
-// frontend\src\pages\Doctors.jsx
 
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import DoctorCard from '../components/DoctorCard';
+import { useAuth } from '../contexts/AuthContext';
 import './Doctors.css';
+import API_URL from "../config";
 
 export default function Doctors() {
+  const { user: currentUser } = useAuth();
+
   const [doctors, setDoctors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -13,10 +16,23 @@ export default function Doctors() {
   useEffect(() => {
     const fetchDoctors = async () => {
       try {
-        const res = await axios.get('http://localhost:5000/api/doctors');
+        const res = await axios.get(`${API_URL}/api/doctors`);
+
         if (Array.isArray(res.data)) {
+          console.log("Doctor data:", res.data);
+          console.log(
+            "Doctor IDs:",
+            res.data.map((doctor) => ({
+              userId: doctor.userId,
+              _id: doctor._id,
+              name: doctor.name
+            }))
+          );
+
           setDoctors(res.data);
-        } else {
+        }
+
+        else {
           setDoctors([]);
           setError('Invalid response from server');
         }
@@ -27,6 +43,7 @@ export default function Doctors() {
         setLoading(false);
       }
     };
+
     fetchDoctors();
   }, []);
 
@@ -37,9 +54,14 @@ export default function Doctors() {
   return (
     <div className="doctors-page">
       <h1>All Doctors</h1>
+
       <div className="doctors-grid">
-        {doctors.map((doctor) => (
-          <DoctorCard key={doctor.userId} doctor={doctor} />
+        {doctors.map((doctor, index) => (
+          <DoctorCard
+            key={doctor.userId || doctor.email || `doctor-${index}`}
+            doctor={doctor}
+            currentUser={currentUser}
+          />
         ))}
       </div>
     </div>

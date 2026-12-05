@@ -5,7 +5,14 @@ import axios from "axios";
 import { useAuth } from "../contexts/AuthContext";
 import "./BookAppointment.css";
 
-const API_URL = "http://localhost:5000";
+import API_URL from "../config";
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
+
+const ALLOWED_TYPES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+];
 
 const BookAppointment = () => {
   const { user } = useAuth();
@@ -24,6 +31,7 @@ const BookAppointment = () => {
         const res = await axios.get(
           `${API_URL}/api/doctors/${doctorId}`
         );
+
         setDoctor(res.data);
       } catch (err) {
         console.error("Fetch doctor error:", err);
@@ -33,6 +41,32 @@ const BookAppointment = () => {
 
     fetchDoctor();
   }, [doctorId]);
+
+  const handlePrescriptionChange = (e) => {
+    const file = e.currentTarget?.files?.[0] || null;
+
+    if (!file) {
+      setPrescription(null);
+      return;
+    }
+
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setMessage("Only PDF, JPG and PNG files are allowed.");
+      e.currentTarget.value = "";
+      setPrescription(null);
+      return;
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+      setMessage("File size must not exceed 5 MB.");
+      e.currentTarget.value = "";
+      setPrescription(null);
+      return;
+    }
+
+    setMessage("");
+    setPrescription(file);
+  };
 
   const handleBook = async () => {
     if (!doctor || submitting) return;
@@ -60,7 +94,7 @@ const BookAppointment = () => {
 
       const formData = new FormData();
 
-      // The backend verifies the doctor and gets patient identity from JWT.
+      // Patient identity is verified by backend JWT authentication.
       formData.append("doctorId", doctor.userId);
       formData.append("date", date);
       formData.append("time", time);
@@ -74,12 +108,26 @@ const BookAppointment = () => {
         formData
       );
 
-      setMessage(res.data.message || "Appointment request sent successfully!");
+      setMessage(
+        res.data.message ||
+        "Appointment request sent successfully!"
+      );
+
       setPrescription(null);
       setDate("");
       setTime("");
+
+      // Reset the actual file input.
+      const fileInput = document.getElementById(
+        "prescriptionFile"
+      );
+
+      if (fileInput) {
+        fileInput.value = "";
+      }
     } catch (err) {
       console.error("Booking error:", err);
+
       setMessage(
         err.response?.data?.message ||
         "Failed to send appointment request."
@@ -97,12 +145,15 @@ const BookAppointment = () => {
     <div className="book-appointment-container">
       <div className="doctor-info-card">
         <h2>Book Appointment with Dr. {doctor.name}</h2>
+
         <p>
           <strong>Specialization:</strong>{" "}
           {doctor.specialization || "N/A"}
         </p>
+
         <p>
-          <strong>Location:</strong> {doctor.location || "N/A"}
+          <strong>Location:</strong>{" "}
+          {doctor.location || "N/A"}
         </p>
       </div>
 
@@ -114,6 +165,7 @@ const BookAppointment = () => {
             min={new Date().toISOString().split("T")[0]}
             value={date}
             onChange={(e) => setDate(e.target.value)}
+            disabled={submitting}
           />
         </label>
 
@@ -123,26 +175,44 @@ const BookAppointment = () => {
             type="time"
             value={time}
             onChange={(e) => setTime(e.target.value)}
+            disabled={submitting}
           />
         </label>
 
         <label>
           Upload Prescription (optional):
           <input
+            id="prescriptionFile"
             type="file"
             accept=".pdf,.jpg,.jpeg,.png"
-            onChange={(e) =>
-              setPrescription(e.target.files[0] || null)
-            }
+            onChange={handlePrescriptionChange}
+            disabled={submitting}
           />
         </label>
 
-        <button onClick={handleBook} disabled={submitting}>
+        {prescription && (
+          <p className="message-text">
+            Selected file: {prescription.name}
+          </p>
+        )}
+
+        <button
+          onClick={handleBook}
+          disabled={submitting}
+        >
           {submitting ? "Submitting..." : "Book Appointment"}
         </button>
       </div>
 
-      {message && <p className="message-text">{message}</p>}
+      {message && (
+        <p className="message-text" role="status">
+          {message}
+        </p>
+      )}
+
+      <p>
+        <strong>For Demonstration Only — Not for Real Medical Use.</strong>
+      </p>
     </div>
   );
 };
